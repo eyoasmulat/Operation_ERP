@@ -18,8 +18,20 @@ use Yajra\DataTables\Facades\DataTables;
 
 class ProcurementReceiptController extends Controller
 {
-    public function index(): Response
+    private function authorizeView(Request $request): void
     {
+        $user = $request->user();
+
+        abort_unless(
+            $user !== null && ($user->can('procurement_orders.view') || $user->can('inventory.items_view')),
+            403,
+        );
+    }
+
+    public function index(Request $request): Response
+    {
+        $this->authorizeView($request);
+
         $monthStart = now()->startOfMonth()->toDateString();
 
         $summary = [
@@ -29,7 +41,7 @@ class ProcurementReceiptController extends Controller
             'unique_pos_received' => ProcurementReceipt::query()->distinct('purchase_order_id')->count('purchase_order_id'),
         ];
 
-        return Inertia::render('procurement/receipts/index', [
+        return Inertia::render('inventory/receipts/index', [
             'summary' => $summary,
             'vendor_options' => FinanceVendor::query()
                 ->orderBy('name')
@@ -41,6 +53,8 @@ class ProcurementReceiptController extends Controller
 
     public function data(Request $request): JsonResponse
     {
+        $this->authorizeView($request);
+
         $vendorFilter = $request->integer('vendor_id') ?: null;
         $calendarMode = trim((string) $request->query('calendar_mode', 'dual'));
         if (! in_array($calendarMode, ['gregorian', 'ethiopian', 'dual'], true)) {
@@ -83,6 +97,8 @@ class ProcurementReceiptController extends Controller
 
     public function export(Request $request, FinanceTableExportService $exporter): StreamedResponse
     {
+        $this->authorizeView($request);
+
         $vendorFilter = $request->integer('vendor_id') ?: null;
         $calendarMode = trim((string) $request->query('calendar_mode', 'dual'));
         if (! in_array($calendarMode, ['gregorian', 'ethiopian', 'dual'], true)) {
@@ -100,7 +116,7 @@ class ProcurementReceiptController extends Controller
         return $exporter->stream(
             query: $query,
             format: (string) $request->query('format', 'csv'),
-            filenamePrefix: 'procurement-receipts',
+            filenamePrefix: 'inventory-receipts',
             sheetTitle: 'Goods Receipts',
             headers: ['GRN #', 'PO #', 'Vendor', 'Received Date', 'Delivery Note #', 'Received By', 'Lines', 'Total Units', 'Notes'],
             rowMapper: function ($model) use ($calendarMode): array {

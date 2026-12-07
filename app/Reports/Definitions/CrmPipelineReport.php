@@ -7,8 +7,6 @@ use App\Reports\ReportContext;
 use App\Reports\ReportResult;
 use App\Reports\Support;
 use Carbon\Carbon;
-use Carbon\CarbonImmutable;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 final class CrmPipelineReport extends Report

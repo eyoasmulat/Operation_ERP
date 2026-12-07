@@ -2,7 +2,7 @@ import { Head, Link, router, usePage } from '@inertiajs/react';
 import { ArrowDown, ArrowUp, ChevronDown, Settings2, UserPlus } from 'lucide-react';
 import { useRef, useState } from 'react';
 import AuditSummaryWidget from '@/components/audit/audit-summary-widget';
-import { ColumnChart, ColumnLabels, HorizontalBars, PieChart } from '@/components/dashboard/dashboard-charts';
+import { ColumnChart, ColumnLabels, HorizontalBars, PieChart, StockMovementChart, StockHealthChart, ProcurementPipelineChart, ProcurementThisMonthChart } from '@/components/dashboard/dashboard-charts';
 import { cardClass, Empty, KpiCard, ListRow, MetricChip, Panel, Pill, TaskList, toneText } from '@/components/dashboard/dashboard-cards';
 import { Button } from '@/components/shadcn/button';
 import { cn } from '@/lib/utils';
@@ -269,6 +269,36 @@ export default function Dashboard() {
                         <HorizontalBars points={points} />
                     </Panel>
                 );
+            case 'panel.inventory_by_category':
+                return (
+                    <Panel key={key} title="Inventory: Stock by category" href="/inventory/items">
+                        <PieChart points={points} />
+                    </Panel>
+                );
+            case 'panel.inventory_by_warehouse':
+                return (
+                    <Panel key={key} title="Inventory: Items by warehouse" href="/inventory/warehouses">
+                        <HorizontalBars points={points} />
+                    </Panel>
+                );
+            case 'panel.inventory_by_status':
+                return (
+                    <Panel key={key} title="Inventory: Items by status" href="/inventory/items">
+                        <PieChart points={points} />
+                    </Panel>
+                );
+            case 'panel.procurement_by_status':
+                return (
+                    <Panel key={key} title="Procurement: Requisitions by status" href="/procurement/requisitions">
+                        <PieChart points={points} />
+                    </Panel>
+                );
+            case 'panel.procurement_orders_by_status':
+                return (
+                    <Panel key={key} title="Procurement: Orders by status" href="/procurement/orders">
+                        <PieChart points={points} />
+                    </Panel>
+                );
             default:
                 return null;
         }
@@ -440,6 +470,40 @@ export default function Dashboard() {
 
     const team = panels['panel.team_performance'];
     const renderPanel = (key: string) => {
+        // Handle new structured panels first (not ChartPoint[])
+        if (key === 'panel.stock_health') {
+            const p = panels['panel.stock_health'];
+            return p && (
+                <Panel key={key} title="Stock health" href="/inventory/items">
+                    <StockHealthChart total={p.total} points={p.points} />
+                </Panel>
+            );
+        }
+        if (key === 'panel.stock_movement') {
+            const p = panels['panel.stock_movement'];
+            return p && (
+                <Panel key={key} title="Stock movement" href="/inventory/movements" linkLabel="View ledger" className="lg:col-span-2">
+                    <StockMovementChart days={p.days} />
+                </Panel>
+            );
+        }
+        if (key === 'panel.procurement_pipeline') {
+            const p = panels['panel.procurement_pipeline'];
+            return p && (
+                <Panel key={key} title="Procurement pipeline" href="/procurement/requisitions">
+                    <ProcurementPipelineChart stages={p.stages} requisitionCost={p.requisition_cost} />
+                </Panel>
+            );
+        }
+        if (key === 'panel.procurement_this_month') {
+            const p = panels['panel.procurement_this_month'];
+            return p && (
+                <Panel key={key} title={p.title ?? 'This month procurement'} href="/procurement/orders" className="lg:col-span-2">
+                    <ProcurementThisMonthChart days={p.days} monthTotal={p.month_total} monthOrders={p.month_orders} periodLabel={p.period_label} />
+                </Panel>
+            );
+        }
+
         if (key !== 'panel.team_performance') {
             return renderChart(key) ?? renderList(key);
         }

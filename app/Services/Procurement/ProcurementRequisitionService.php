@@ -389,6 +389,7 @@ final class ProcurementRequisitionService
 
             ProcurementRequisitionItem::query()->create([
                 'requisition_id' => $requisition->id,
+                'inventory_item_id' => ! empty($row['inventory_item_id']) ? (int) $row['inventory_item_id'] : null,
                 'description' => trim((string) $row['description']),
                 'quantity' => $qty,
                 'unit_of_measure' => isset($row['unit_of_measure']) && trim((string) $row['unit_of_measure']) !== ''

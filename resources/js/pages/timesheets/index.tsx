@@ -1,9 +1,9 @@
-import { Link, usePage } from '@inertiajs/react';
+import { Link, router, usePage } from '@inertiajs/react';
 import AccessShell from '../../components/access/access-shell';
 import { Badge, Card, primaryButton, linkButton } from '../../components/access/ui';
-import {IconEye} from '../../components/ui/icons';
+import { IconEye } from '../../components/ui/icons';
 import { Button } from '../../components/shadcn/button';
-import { Clock, CheckCircle2, AlertCircle, Calendar, ArrowRight, UserCheck, Eye } from 'lucide-react';
+import { Clock, CheckCircle2, AlertCircle, Calendar, ArrowRight, UserCheck, Eye, Filter, X } from 'lucide-react';
 
 
 type TimesheetRow = {
@@ -11,6 +11,7 @@ type TimesheetRow = {
     week_start_date: string;
     week_end_date: string;
     total_hours: number;
+    project_hours?: number | null;
     status: 'draft' | 'submitted' | 'approved' | 'rejected';
     submitted_at: string | null;
     decided_at: string | null;
@@ -30,6 +31,8 @@ type TimesheetIndexProps = {
     my_timesheets: Paginated<TimesheetRow>;
     pending_approval: Paginated<TimesheetRow> | null;
     can_approve: boolean;
+    filters?: { project: number | null };
+    projects?: { id: number; label: string }[];
 };
 
 function statusBadge(status: string) {
@@ -46,7 +49,8 @@ function statusBadge(status: string) {
 }
 
 export default function TimesheetIndex() {
-    const { my_timesheets, pending_approval, can_approve } = usePage<TimesheetIndexProps>().props;
+    const { my_timesheets, pending_approval, can_approve, filters, projects } = usePage<TimesheetIndexProps>().props;
+    const selectedProjectId = filters?.project ? String(filters.project) : '';
 
     return (
         <AccessShell title="Timesheets">
@@ -65,6 +69,54 @@ export default function TimesheetIndex() {
                         </Link>
                     </div>
                 </div>
+
+                {/* Project Filter Toolbar */}
+                {projects && projects.length > 0 && (
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3 shadow-2xs">
+                        <div className="flex flex-wrap items-center gap-2">
+                            <span className="flex items-center gap-1.5 text-xs font-semibold text-slate-500">
+                                <Filter className="size-3.5" />
+                                Filter by Project:
+                            </span>
+                            <div className="relative min-w-64">
+                                <select
+                                    value={selectedProjectId}
+                                    onChange={(e) => {
+                                        const p = e.target.value;
+                                        router.get(
+                                            '/timesheets',
+                                            p ? { project: p } : {},
+                                            { preserveState: true, preserveScroll: true }
+                                        );
+                                    }}
+                                    className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50 pl-3 pr-8 text-xs font-medium text-slate-700 outline-none hover:bg-white focus:border-brand-teal focus:ring-2 focus:ring-brand-teal/20"
+                                >
+                                    <option value="">All Projects</option>
+                                    {projects.map((p) => (
+                                        <option key={p.id} value={p.id}>
+                                            {p.label}
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+                            {selectedProjectId && (
+                                <Link
+                                    href="/timesheets"
+                                    preserveScroll
+                                    className="inline-flex h-9 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+                                >
+                                    <X className="size-3.5" />
+                                    Clear Filter
+                                </Link>
+                            )}
+                        </div>
+                        {selectedProjectId && (
+                            <div className="text-xs text-slate-500">
+                                Showing timesheets containing entries for selected project
+                            </div>
+                        )}
+                    </div>
+                )}
 
                 {can_approve && pending_approval && pending_approval.data.length > 0 && (
                     <Card
@@ -96,7 +148,16 @@ export default function TimesheetIndex() {
                                                 {ts.organizational_unit?.name ?? '—'}
                                             </td>
                                             <td className="px-4 py-3 text-right font-semibold text-slate-900">
-                                                {Number(ts.total_hours).toFixed(2)} h
+                                                {ts.project_hours !== undefined && ts.project_hours !== null && selectedProjectId ? (
+                                                    <>
+                                                        <span>{Number(ts.project_hours).toFixed(2)} h</span>
+                                                        <span className="block text-[11px] font-normal text-slate-400">
+                                                            ({Number(ts.total_hours).toFixed(2)} h total)
+                                                        </span>
+                                                    </>
+                                                ) : (
+                                                    `${Number(ts.total_hours).toFixed(2)} h`
+                                                )}
                                             </td>
                                             <td className="px-4 py-3 text-xs text-slate-500">
                                                 {ts.submitted_at ? new Date(ts.submitted_at).toLocaleDateString() : '—'}
@@ -120,11 +181,22 @@ export default function TimesheetIndex() {
                 <Card title="My Timesheets" description="Your weekly work hour logs and approval history.">
                     {my_timesheets.data.length === 0 ? (
                         <div className="py-8 text-center text-sm text-slate-500">
-                            No timesheets logged yet.{' '}
-                            <Link href="/timesheets/current" className="text-brand-teal font-semibold hover:underline">
-                                Start logging your hours
-                            </Link>{' '}
-                            for the current week.
+                            {selectedProjectId ? (
+                                <>
+                                    No timesheets found for this project.{' '}
+                                    <Link href="/timesheets" className="text-brand-teal font-semibold hover:underline">
+                                        View all timesheets
+                                    </Link>
+                                </>
+                            ) : (
+                                <>
+                                    No timesheets logged yet.{' '}
+                                    <Link href="/timesheets/current" className="text-brand-teal font-semibold hover:underline">
+                                        Start logging your hours
+                                    </Link>{' '}
+                                    for the current week.
+                                </>
+                            )}
                         </div>
                     ) : (
                         <div className="overflow-x-auto">
@@ -148,7 +220,16 @@ export default function TimesheetIndex() {
                                             </td>
                                             <td className="px-4 py-3">{statusBadge(ts.status)}</td>
                                             <td className="px-4 py-3 text-right font-semibold text-slate-900">
-                                                {Number(ts.total_hours).toFixed(2)} h
+                                                {ts.project_hours !== undefined && ts.project_hours !== null && selectedProjectId ? (
+                                                    <>
+                                                        <span>{Number(ts.project_hours).toFixed(2)} h</span>
+                                                        <span className="block text-[11px] font-normal text-slate-400">
+                                                            ({Number(ts.total_hours).toFixed(2)} h total)
+                                                        </span>
+                                                    </>
+                                                ) : (
+                                                    `${Number(ts.total_hours).toFixed(2)} h`
+                                                )}
                                             </td>
                                             <td className="px-4 py-3 text-xs text-slate-500">
                                                 {ts.decider?.name ?? '—'}
@@ -158,7 +239,7 @@ export default function TimesheetIndex() {
                                                     href={`/timesheets/${ts.id}`}
                                                     className="inline-flex items-center gap-1 text-sm font-semibold text-brand-teal hover:underline"
                                                 >
-                                                    <IconEye/>
+                                                    <IconEye />
                                                 </Link>
                                             </td>
                                         </tr>

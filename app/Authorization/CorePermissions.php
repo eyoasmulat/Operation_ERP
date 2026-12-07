@@ -78,5 +78,8 @@ final class CorePermissions
         $registry->module('notifications', [
             'manage' => 'Configure which operational notifications are on and who receives them',
         ]);
+
+        // Register Inventory Permissions
+        InventoryPermissions::register($registry);
     }
 }

@@ -8,7 +8,6 @@ use App\Reports\ReportResult;
 use App\Reports\Support;
 use Carbon\Carbon;
 use Carbon\CarbonImmutable;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 final class ProjectMilestoneReport extends Report
@@ -505,7 +504,7 @@ final class ProjectMilestoneReport extends Report
         $upcoming30Plus = 0;
         $day30Date = $ctx->today->addDays(30)->toDateString();
         foreach ($rows as $m) {
-            if (in_array($m->status, ['pending', 'in_progress'], true) && $m->due_date !== null) {
+            if (! in_array($m->status, Support::milestoneClosed(), true) && $m->due_date !== null) {
                 if ($m->due_date > $soon && $m->due_date <= $day30Date) {
                     $due30++;
                 } elseif ($m->due_date > $day30Date) {
@@ -533,7 +532,7 @@ final class ProjectMilestoneReport extends Report
             foreach ($pMilestones as $pm) {
                 if ($pm->status === 'completed') {
                     $pCompleted++;
-                } elseif ($pm->due_date !== null && $pm->due_date < $today && in_array($pm->status, ['pending', 'in_progress'], true)) {
+                } elseif ($pm->due_date !== null && $pm->due_date < $today && ! in_array($pm->status, Support::milestoneClosed(), true)) {
                     $pOverdue++;
                 } else {
                     $pPending++;
@@ -729,7 +728,7 @@ final class ProjectMilestoneReport extends Report
             }
 
             $totalPM = $projectMilestones->count();
-            $overduePM = $projectMilestones->filter(fn ($m) => $m->due_date !== null && $m->due_date < $today && in_array($m->status, ['pending', 'in_progress'], true))->count();
+            $overduePM = $projectMilestones->filter(fn ($m) => $m->due_date !== null && $m->due_date < $today && ! in_array($m->status, Support::milestoneClosed(), true))->count();
             $completedPM = $projectMilestones->filter(fn ($m) => $m->status === 'completed')->count();
 
             $pRisk = $projectRiskMap[$pid] ?? ['open' => 0, 'high' => 0, 'overdue_mitigations' => 0];
@@ -789,7 +788,7 @@ final class ProjectMilestoneReport extends Report
 
             foreach ($leadMilestones as $lm) {
                 $isCompleted = $lm->status === 'completed';
-                $isOverdue = $lm->due_date !== null && $lm->due_date < $today && in_array($lm->status, ['pending', 'in_progress'], true);
+                $isOverdue = $lm->due_date !== null && $lm->due_date < $today && ! in_array($lm->status, Support::milestoneClosed(), true);
 
                 if ($isCompleted) {
                     $leadCompleted++;

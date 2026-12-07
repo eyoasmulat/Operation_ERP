@@ -5,7 +5,6 @@ namespace App\Reports\Definitions;
 use App\Authorization\AccessResolver;
 use App\Reports\Report;
 use App\Reports\ReportContext;
-use App\Reports\ReportQueries;
 use App\Reports\ReportResult;
 use App\Reports\Support;
 use Carbon\CarbonImmutable;
@@ -58,7 +57,7 @@ final class WeeklyDepartmentReport extends Report
 
         // 1. Fetch accessible departments
         $unitsQuery = DB::table('organizational_units')->where('is_active', true);
-        if (!$canSeeUnits) {
+        if (! $canSeeUnits) {
             $unitsQuery->whereIn('id', app(AccessResolver::class)->unitIdsOf($user));
         }
         if ($ctx->unitIds !== null) {
@@ -69,9 +68,9 @@ final class WeeklyDepartmentReport extends Report
         /** @var array<int, array<string, mixed>> $deptMetrics */
         $deptMetrics = [];
         $initDept = function (int $uid) use (&$deptMetrics, $accessibleUnits): void {
-            if (!isset($deptMetrics[$uid])) {
+            if (! isset($deptMetrics[$uid])) {
                 $unitObj = $accessibleUnits->get($uid);
-                $name = $uid === 0 ? 'Project-level (No Department)' : ($unitObj->name ?? 'Unit #' . $uid);
+                $name = $uid === 0 ? 'Project-level (No Department)' : ($unitObj->name ?? 'Unit #'.$uid);
                 $deptMetrics[$uid] = [
                     'id' => $uid,
                     'name' => $name,
@@ -220,7 +219,7 @@ final class WeeklyDepartmentReport extends Report
 
             // Snapshot: currently blocked tasks
             $blockedTasks = (clone $taskQ)
-                ->where('tasks.status', 'blocked')
+                ->whereIn('tasks.status', Support::taskBlocked())
                 ->selectRaw('tasks.organizational_unit_id as uid, count(*) as c')
                 ->groupBy('tasks.organizational_unit_id')
                 ->get();
@@ -246,7 +245,7 @@ final class WeeklyDepartmentReport extends Report
 
             // Snapshot: pending
             $pendingTasks = (clone $taskQ)
-                ->whereIn('tasks.status', ['pending', 'draft', 'todo', 'backlog'])
+                ->whereNotIn('tasks.status', array_merge($closed, Support::taskBlocked(), ['in_progress']))
                 ->selectRaw('tasks.organizational_unit_id as uid, count(*) as c')
                 ->groupBy('tasks.organizational_unit_id')
                 ->get();
@@ -284,7 +283,7 @@ final class WeeklyDepartmentReport extends Report
                 $deptMetrics[$uid]['tickets_opened']++;
                 $globalTickets['opened']++;
 
-                if ($t->first_responded_at && (!$t->first_response_due_at || $t->first_responded_at <= $t->first_response_due_at)) {
+                if ($t->first_responded_at && (! $t->first_response_due_at || $t->first_responded_at <= $t->first_response_due_at)) {
                     $deptMetrics[$uid]['tickets_response_met']++;
                 }
             }
@@ -305,7 +304,7 @@ final class WeeklyDepartmentReport extends Report
                 $deptMetrics[$uid]['tickets_resolved']++;
                 $globalTickets['resolved']++;
 
-                if (!$t->resolution_due_at || $t->resolved_at <= $t->resolution_due_at) {
+                if (! $t->resolution_due_at || $t->resolved_at <= $t->resolution_due_at) {
                     $deptMetrics[$uid]['tickets_resolution_met']++;
                 }
             }
@@ -412,7 +411,7 @@ final class WeeklyDepartmentReport extends Report
                 ])
                 ->get();
 
-            $meetingIds = $meetingsList->pluck('id')->map(fn($id) => (int) $id)->all();
+            $meetingIds = $meetingsList->pluck('id')->map(fn ($id) => (int) $id)->all();
             $actionItems = [];
             if ($meetingIds !== []) {
                 $closedActions = Support::actionClosed();
@@ -463,7 +462,7 @@ final class WeeklyDepartmentReport extends Report
                 $m['commitments_planned'] + $m['meetings_scheduled'] + $m['meetings_held']) > 0;
         });
 
-        uasort($activeDepts, fn($a, $b) => strcasecmp($a['name'], $b['name']));
+        uasort($activeDepts, fn ($a, $b) => strcasecmp($a['name'], $b['name']));
 
         // ==========================================
         // 6. EXACTLY THREE COMPACT SUMMARY CARDS
@@ -477,7 +476,7 @@ final class WeeklyDepartmentReport extends Report
             : 'neutral';
 
         $r->card('Departments with activity', $activeCount, 'Active departments during selected week', $activeCount > 0 ? 'good' : 'neutral');
-        $r->card('Weekly commitment delivery', $deliveryRatePct, $totalDelivered . ' of ' . $totalPlanned . ' commitments delivered', $deliveryTone);
+        $r->card('Weekly commitment delivery', $deliveryRatePct, $totalDelivered.' of '.$totalPlanned.' commitments delivered', $deliveryTone);
         $r->card('Meetings held', $globalMeetings['held'], 'Concluded alignments during week', 'neutral');
 
         // ==========================================
@@ -485,13 +484,13 @@ final class WeeklyDepartmentReport extends Report
         // ==========================================
         if ($user->can('tasks.view')) {
             $taskCompRate = ($globalTasks['due'] + $globalTasks['done']) > 0
-                ? round(($globalTasks['done'] / ($globalTasks['due'] + $globalTasks['done'])) * 100, 1) . '%'
+                ? round(($globalTasks['done'] / ($globalTasks['due'] + $globalTasks['done'])) * 100, 1).'%'
                 : ($globalTasks['done'] > 0 ? '100%' : '—');
             $taskOnTimeRate = $globalTasks['done'] > 0
-                ? round(($globalTasks['on_time'] / $globalTasks['done']) * 100, 1) . '%'
+                ? round(($globalTasks['on_time'] / $globalTasks['done']) * 100, 1).'%'
                 : '—';
             $taskLateRate = $globalTasks['done'] > 0
-                ? round(($globalTasks['late'] / $globalTasks['done']) * 100, 1) . '%'
+                ? round(($globalTasks['late'] / $globalTasks['done']) * 100, 1).'%'
                 : '—';
 
             $r->section('Weekly tasks overview', [
@@ -504,24 +503,24 @@ final class WeeklyDepartmentReport extends Report
                     'metric' => 'Tasks due during week',
                     'count' => $globalTasks['due'],
                     'rate' => '100% of planned',
-                    'notes' => 'Scheduled deadline within ' . $from . ' – ' . $to,
+                    'notes' => 'Scheduled deadline within '.$from.' – '.$to,
                 ],
                 [
                     'metric' => 'Tasks completed during week',
                     'count' => $globalTasks['done'],
-                    'rate' => $taskCompRate . ' of due/done',
+                    'rate' => $taskCompRate.' of due/done',
                     'notes' => 'Finished and closed during reporting period',
                 ],
                 [
                     'metric' => 'Tasks completed on-time',
                     'count' => $globalTasks['on_time'],
-                    'rate' => $taskOnTimeRate . ' of completed',
+                    'rate' => $taskOnTimeRate.' of completed',
                     'notes' => 'Finished on or before target deadline',
                 ],
                 [
                     'metric' => 'Tasks completed late',
                     'count' => $globalTasks['late'],
-                    'rate' => $taskLateRate . ' of completed',
+                    'rate' => $taskLateRate.' of completed',
                     'notes' => 'Finished after due date',
                 ],
                 [
@@ -615,19 +614,19 @@ final class WeeklyDepartmentReport extends Report
 
         foreach ($activeDepts as $uid => $m) {
             $deptName = $m['name'];
-            $deptLink = $canSeeUnits && $uid > 0 ? Support::link($deptName, '/organizational-units/' . $uid) : $deptName;
+            $deptLink = $canSeeUnits && $uid > 0 ? Support::link($deptName, '/organizational-units/'.$uid) : $deptName;
 
             $tasksDue = (int) $m['tasks_due'];
             $tasksDone = (int) $m['tasks_done'];
             $tasksOverdue = (int) $m['tasks_overdue'];
             $tasksBlocked = (int) $m['tasks_blocked'];
-            $tCompRate = ($tasksDue + $tasksDone) > 0 ? round(($tasksDone / ($tasksDue + $tasksDone)) * 100, 1) . '%' : ($tasksDone > 0 ? '100%' : '—');
+            $tCompRate = ($tasksDue + $tasksDone) > 0 ? round(($tasksDone / ($tasksDue + $tasksDone)) * 100, 1).'%' : ($tasksDone > 0 ? '100%' : '—');
 
             $cPlanned = (int) $m['commitments_planned'];
             $cDelivered = (int) $m['commitments_delivered'];
             $cMissed = (int) $m['commitments_missed'];
             $cRate = $cPlanned > 0 ? round(($cDelivered / $cPlanned) * 100, 1) : null;
-            $cRateStr = $cRate !== null ? $cRate . '%' : '—';
+            $cRateStr = $cRate !== null ? $cRate.'%' : '—';
 
             $comparisonRows[] = [
                 'unit' => $deptLink,
@@ -676,9 +675,9 @@ final class WeeklyDepartmentReport extends Report
                 $attentionItems[] = [
                     'department' => $deptName,
                     'issue' => 'Significant overdue task backlog',
-                    'affected' => $tasksOverdue . ' overdue tasks',
+                    'affected' => $tasksOverdue.' overdue tasks',
                     'severity' => 'High',
-                    'action_link' => Support::link('Inspect Overdue Tasks', '/reports/overdue-work?unit_id=' . $uid),
+                    'action_link' => Support::link('Inspect Overdue Tasks', '/reports/overdue-work?unit_id='.$uid),
                 ];
             }
 
@@ -686,9 +685,9 @@ final class WeeklyDepartmentReport extends Report
                 $attentionItems[] = [
                     'department' => $deptName,
                     'issue' => 'Tasks currently blocked by dependencies',
-                    'affected' => $tasksBlocked . ' blocked tasks',
+                    'affected' => $tasksBlocked.' blocked tasks',
                     'severity' => 'Medium',
-                    'action_link' => Support::link('View Blocked Work', '/tasks?unit_id=' . $uid . '&status=blocked'),
+                    'action_link' => Support::link('View Blocked Work', '/tasks?unit_id='.$uid.'&status=blocked'),
                 ];
             }
 
@@ -696,9 +695,9 @@ final class WeeklyDepartmentReport extends Report
                 $attentionItems[] = [
                     'department' => $deptName,
                     'issue' => 'Low weekly commitment fulfillment rate',
-                    'affected' => $cRateStr . ' (' . $cDelivered . ' of ' . $cPlanned . ' delivered)',
+                    'affected' => $cRateStr.' ('.$cDelivered.' of '.$cPlanned.' delivered)',
                     'severity' => 'High',
-                    'action_link' => Support::link('Review Weekly Plans', '/weekly-plans?unit_id=' . $uid),
+                    'action_link' => Support::link('Review Weekly Plans', '/weekly-plans?unit_id='.$uid),
                 ];
             }
 
@@ -706,9 +705,9 @@ final class WeeklyDepartmentReport extends Report
                 $attentionItems[] = [
                     'department' => $deptName,
                     'issue' => 'Tickets in breach of SLA deadlines',
-                    'affected' => $m['tickets_breached'] . ' breached tickets',
+                    'affected' => $m['tickets_breached'].' breached tickets',
                     'severity' => 'Critical',
-                    'action_link' => Support::link('Review Service Desk', '/tickets?unit_id=' . $uid . '&sla_breached=1'),
+                    'action_link' => Support::link('Review Service Desk', '/tickets?unit_id='.$uid.'&sla_breached=1'),
                 ];
             }
 
@@ -716,9 +715,9 @@ final class WeeklyDepartmentReport extends Report
                 $attentionItems[] = [
                     'department' => $deptName,
                     'issue' => 'Accumulated outstanding meeting action items',
-                    'affected' => $m['action_items_pending'] . ' pending items',
+                    'affected' => $m['action_items_pending'].' pending items',
                     'severity' => 'Medium',
-                    'action_link' => Support::link('Review Action Items', '/reports/meeting-actions?unit_id=' . $uid),
+                    'action_link' => Support::link('Review Action Items', '/reports/meeting-actions?unit_id='.$uid),
                 ];
             }
         }
@@ -757,21 +756,21 @@ final class WeeklyDepartmentReport extends Report
                     continue;
                 }
 
-                $dRate = $cPlanned > 0 ? round(($cDelivered / $cPlanned) * 100, 1) . '%' : '—';
-                $cRate = $cPlanned > 0 ? round(($cCarried / $cPlanned) * 100, 1) . '%' : '—';
+                $dRate = $cPlanned > 0 ? round(($cDelivered / $cPlanned) * 100, 1).'%' : '—';
+                $cRate = $cPlanned > 0 ? round(($cCarried / $cPlanned) * 100, 1).'%' : '—';
 
-                $deptLink = $canSeeUnits && $uid > 0 ? Support::link($m['name'], '/organizational-units/' . $uid) : $m['name'];
+                $deptLink = $canSeeUnits && $uid > 0 ? Support::link($m['name'], '/organizational-units/'.$uid) : $m['name'];
 
                 $commitmentRows[] = [
                     'department' => $deptLink,
-                    'weeks_evaluated' => $plansCount > 0 ? $plansCount . ' plan(s)' : '1 week',
+                    'weeks_evaluated' => $plansCount > 0 ? $plansCount.' plan(s)' : '1 week',
                     'planned' => $cPlanned,
                     'delivered' => $cDelivered,
                     'carried' => $cCarried,
                     'missed' => $cMissed,
                     'delivery_rate' => $dRate,
                     'carry_over_rate' => $cRate,
-                    'chronic_carry' => $cCarried > 0 ? $cCarried . ' items' : '0',
+                    'chronic_carry' => $cCarried > 0 ? $cCarried.' items' : '0',
                 ];
             }
 
@@ -806,9 +805,9 @@ final class WeeklyDepartmentReport extends Report
                     continue;
                 }
 
-                $cRate = ($due + $done) > 0 ? round(($done / ($due + $done)) * 100, 1) . '%' : ($done > 0 ? '100%' : '—');
-                $otRate = $done > 0 ? round(($onTime / $done) * 100, 1) . '%' : '—';
-                $deptLink = $canSeeUnits && $uid > 0 ? Support::link($m['name'], '/organizational-units/' . $uid) : $m['name'];
+                $cRate = ($due + $done) > 0 ? round(($done / ($due + $done)) * 100, 1).'%' : ($done > 0 ? '100%' : '—');
+                $otRate = $done > 0 ? round(($onTime / $done) * 100, 1).'%' : '—';
+                $deptLink = $canSeeUnits && $uid > 0 ? Support::link($m['name'], '/organizational-units/'.$uid) : $m['name'];
 
                 $taskRows[] = [
                     'department' => $deptLink,
@@ -857,9 +856,9 @@ final class WeeklyDepartmentReport extends Report
                     continue;
                 }
 
-                $respRate = $opened > 0 ? round(($respMet / $opened) * 100) . '%' : '—';
-                $resRate = $resolved > 0 ? round(($resMet / $resolved) * 100) . '%' : '—';
-                $deptLink = $canSeeUnits && $uid > 0 ? Support::link($m['name'], '/organizational-units/' . $uid) : $m['name'];
+                $respRate = $opened > 0 ? round(($respMet / $opened) * 100).'%' : '—';
+                $resRate = $resolved > 0 ? round(($resMet / $resolved) * 100).'%' : '—';
+                $deptLink = $canSeeUnits && $uid > 0 ? Support::link($m['name'], '/organizational-units/'.$uid) : $m['name'];
 
                 $ticketRows[] = [
                     'department' => $deptLink,
@@ -904,7 +903,7 @@ final class WeeklyDepartmentReport extends Report
                     continue;
                 }
 
-                $deptLink = $canSeeUnits && $uid > 0 ? Support::link($m['name'], '/organizational-units/' . $uid) : $m['name'];
+                $deptLink = $canSeeUnits && $uid > 0 ? Support::link($m['name'], '/organizational-units/'.$uid) : $m['name'];
 
                 $meetingRows[] = [
                     'department' => $deptLink,
@@ -960,10 +959,10 @@ final class WeeklyDepartmentReport extends Report
             ], $attentionItems, 'Departments identified with delivery delays, overdue backlog, SLA breaches, or execution blockers.');
         }
 
-        if (!$r->hasContent()) {
+        if (! $r->hasContent()) {
             $r->note('Your role does not include access to any module covered by this report.');
         } else {
-            $r->note('Reporting period: ' . $from . ' – ' . $to . '. Overdue tasks and open ticket backlog are active snapshots as of today (' . $today . ').');
+            $r->note('Reporting period: '.$from.' – '.$to.'. Overdue tasks and open ticket backlog are active snapshots as of today ('.$today.').');
         }
 
         return $r;

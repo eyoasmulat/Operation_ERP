@@ -6,6 +6,7 @@ use App\Reports\Report;
 use App\Reports\ReportContext;
 use App\Reports\ReportResult;
 use App\Reports\Support;
+use Illuminate\Support\Facades\DB;
 
 final class TimesheetComplianceReport extends Report
 {
@@ -44,6 +45,7 @@ final class TimesheetComplianceReport extends Report
         return [
             'period',
             'unit',
+            'project',
             'user',
             'timesheet_status',
         ];
@@ -52,6 +54,36 @@ final class TimesheetComplianceReport extends Report
     public function run(ReportContext $ctx): ReportResult
     {
         $cap = (int) config('reports.aggregate_limit', 50000);
+
+        $projectRecord = $ctx->projectId ? DB::table('projects')->where('id', $ctx->projectId)->first(['project_number', 'name']) : null;
+        $projectLabel = $projectRecord ? "{$projectRecord->project_number} · {$projectRecord->name}" : ($ctx->projectId ? "Project #{$ctx->projectId}" : null);
+
+        $submissionColumns = [
+            'employee' => 'Employee',
+            'unit' => 'Department',
+            'week' => 'Week Period',
+            'hours' => $ctx->projectId !== null ? 'Project Hours' : 'Hours',
+            'status' => 'Status',
+            'submitted_at' => 'Submitted Date',
+            'manager' => 'Approver',
+            'decided_at' => 'Decision Date',
+            'reason' => 'Notes / Reason',
+        ];
+
+        if ($ctx->projectId !== null) {
+            $submissionColumns = [
+                'employee' => 'Employee',
+                'unit' => 'Department',
+                'project' => 'Project',
+                'week' => 'Week Period',
+                'hours' => 'Project Hours',
+                'status' => 'Status',
+                'submitted_at' => 'Submitted Date',
+                'manager' => 'Approver',
+                'decided_at' => 'Decision Date',
+                'reason' => 'Notes / Reason',
+            ];
+        }
 
         $query = $this->queries($ctx)->timesheets()
             ->leftJoin('organizational_units', 'organizational_units.id', '=', 'timesheets.organizational_unit_id')
@@ -80,6 +112,15 @@ final class TimesheetComplianceReport extends Report
             $query->where('timesheets.status', $ctx->timesheetStatus);
         }
 
+        if ($ctx->projectId !== null) {
+            $query->selectSub(function ($sub) use ($ctx) {
+                $sub->from('time_entries')
+                    ->whereColumn('time_entries.timesheet_id', 'timesheets.id')
+                    ->where('time_entries.project_id', $ctx->projectId)
+                    ->selectRaw('COALESCE(SUM(hours), 0.00)');
+            }, 'total_hours');
+        }
+
         $timesheets = $query->orderByDesc('timesheets.week_start_date')->limit($cap + 1)->get();
         $all = $timesheets->take($cap);
         $truncated = $timesheets->count() > $ctx->limit;
@@ -90,7 +131,7 @@ final class TimesheetComplianceReport extends Report
             // Top 5 Primary KPI cards
             $r->card('Total Timesheets', 0, 'No timesheets recorded in period', 'neutral');
             $r->card('Submission Compliance', '0%', 'Staff weekly submission rate', 'neutral');
-            $r->card('Total Logged Hours', '0h', 'Recorded working effort', 'neutral');
+            $r->card($ctx->projectId !== null ? 'Total Project Logged Hours' : 'Total Logged Hours', '0h', 'Recorded working effort', 'neutral');
             $r->card('Capacity Utilization', '0%', 'Logged vs. planned 40h capacity', 'neutral');
             $r->card('Pending Approval', 0, 'Awaiting manager review', 'neutral');
 
@@ -103,24 +144,14 @@ final class TimesheetComplianceReport extends Report
             $r->card('Under-Capacity Staff (<80%)', 0, 'Employees with surplus capacity', 'neutral');
 
             // Section 1
-            $r->section('Timesheet Submission & Approval Records', [
-                'employee' => 'Employee',
-                'unit' => 'Department',
-                'week' => 'Week Period',
-                'hours' => 'Hours',
-                'status' => 'Status',
-                'submitted_at' => 'Submitted Date',
-                'manager' => 'Approver',
-                'decided_at' => 'Decision Date',
-                'reason' => 'Notes / Reason',
-            ], [], 'No timesheet submission records match the selected criteria.');
+            $r->section('Timesheet Submission & Approval Records', $submissionColumns, [], 'No timesheet submission records match the selected criteria.');
 
             // Section 2
             $r->section('Employee Capacity & Hours Utilization', [
                 'employee' => 'Employee',
                 'unit' => 'Department',
                 'weeks' => 'Weeks Evaluated',
-                'logged' => 'Logged Hours',
+                'logged' => $ctx->projectId !== null ? 'Project Hours' : 'Logged Hours',
                 'capacity' => 'Planned Capacity',
                 'utilization' => 'Utilization %',
                 'variance' => 'Variance',
@@ -172,7 +203,7 @@ final class TimesheetComplianceReport extends Report
 
         foreach ($byUser as $userId => $userTs) {
             $uId = (int) $userId;
-            $empName = $uId > 0 ? ($users[$uId] ?? 'Employee #' . $uId) : 'Unassigned';
+            $empName = $uId > 0 ? ($users[$uId] ?? 'Employee #'.$uId) : 'Unassigned';
             $unitName = (string) ($userTs->first()->unit_name ?: 'General Operations');
 
             $weeksCount = $userTs->count();
@@ -198,10 +229,10 @@ final class TimesheetComplianceReport extends Report
                 'employee' => $empName,
                 'unit' => $unitName,
                 'weeks' => $weeksCount,
-                'logged' => number_format($loggedH, 1) . 'h',
-                'capacity' => number_format($capacityH, 1) . 'h',
-                'utilization' => $utilizationPct . '%',
-                'variance' => ($varianceH >= 0 ? '+' . $varianceH : (string) $varianceH) . 'h',
+                'logged' => number_format($loggedH, 1).'h',
+                'capacity' => number_format($capacityH, 1).'h',
+                'utilization' => $utilizationPct.'%',
+                'variance' => ($varianceH >= 0 ? '+'.$varianceH : (string) $varianceH).'h',
                 'status' => $status,
                 'raw_util' => $utilizationPct,
             ];
@@ -215,14 +246,19 @@ final class TimesheetComplianceReport extends Report
         $r->card('Total Timesheets', $totalCount, 'Submitted & active weekly timesheets in period', 'neutral');
         $r->card(
             'Submission Compliance',
-            $submissionRate . '%',
+            $submissionRate.'%',
             'Percentage of weekly timesheets submitted or approved',
             $submissionRate >= 85 ? 'good' : ($submissionRate >= 65 ? 'warn' : 'bad')
         );
-        $r->card('Total Logged Hours', number_format($totalHours, 1) . 'h', 'Actual employee effort recorded across all work', 'neutral');
+        $r->card(
+            $ctx->projectId !== null ? 'Total Project Logged Hours' : 'Total Logged Hours',
+            number_format($totalHours, 1).'h',
+            $ctx->projectId !== null && $projectLabel ? "Actual employee effort recorded for {$projectLabel}" : 'Actual employee effort recorded across all work',
+            'neutral'
+        );
         $r->card(
             'Capacity Utilization',
-            $overallUtilization . '%',
+            $overallUtilization.'%',
             'Combined staff utilization rate against 40h/week capacity',
             $overallUtilization >= 80 && $overallUtilization <= 105 ? 'good' : ($overallUtilization > 105 ? 'warn' : 'bad')
         );
@@ -236,7 +272,7 @@ final class TimesheetComplianceReport extends Report
         // ---------------------------------------------------------------
         // SECONDARY INDICATORS (In the clean expandable metrics drawer)
         // ---------------------------------------------------------------
-        $r->card('Planned Capacity', number_format($totalCapacityHours, 1) . 'h', 'Expected total capacity (40h/week base)', 'neutral');
+        $r->card('Planned Capacity', number_format($totalCapacityHours, 1).'h', 'Expected total capacity (40h/week base)', 'neutral');
         $r->card('Approved Timesheets', $approvedCount, 'Timesheets validated and signed off by managers', 'good');
         $r->card('Rejected Timesheets', $rejectedCount, 'Timesheets returned to employees for revision', $rejectedCount > 0 ? 'bad' : 'good');
         $r->card('Over-Capacity Staff (>100%)', $overUtilizedCount, 'Staff operating in overtime', $overUtilizedCount > 0 ? 'warn' : 'good');
@@ -272,39 +308,37 @@ final class TimesheetComplianceReport extends Report
         // ---------------------------------------------------------------
         // SECTION 1: Detailed Timesheet Submission Records
         // ---------------------------------------------------------------
-        $submissionRows = $all->take($ctx->limit)->map(function ($ts) use ($users) {
-            $weekStr = Support::date($ts->week_start_date) . ' - ' . Support::date($ts->week_end_date);
-            $empName = $ts->user_id ? ($users[(int) $ts->user_id] ?? 'Employee #' . $ts->user_id) : 'Unassigned';
-            $mgrName = $ts->decided_by ? ($users[(int) $ts->decided_by] ?? 'User #' . $ts->decided_by) : '—';
+        $submissionRows = $all->take($ctx->limit)->map(function ($ts) use ($users, $ctx, $projectLabel) {
+            $weekStr = Support::date($ts->week_start_date).' - '.Support::date($ts->week_end_date);
+            $empName = $ts->user_id ? ($users[(int) $ts->user_id] ?? 'Employee #'.$ts->user_id) : 'Unassigned';
+            $mgrName = $ts->decided_by ? ($users[(int) $ts->decided_by] ?? 'User #'.$ts->decided_by) : '—';
 
-            return [
+            $row = [
                 'employee' => $empName,
                 'unit' => (string) ($ts->unit_name ?: '—'),
                 'week' => $weekStr,
-                'hours' => number_format((float) $ts->total_hours, 1) . 'h',
+                'hours' => number_format((float) $ts->total_hours, 1).'h',
                 'status' => ucfirst((string) $ts->status),
                 'submitted_at' => Support::date($ts->submitted_at),
                 'manager' => $mgrName,
                 'decided_at' => Support::date($ts->decided_at),
                 'reason' => (string) ($ts->rejection_reason ?: '—'),
             ];
+
+            if ($ctx->projectId !== null) {
+                $row['project'] = $projectLabel;
+            }
+
+            return $row;
         })->all();
 
         $r->section(
             'Timesheet Submission & Approval Records',
-            [
-                'employee' => 'Employee',
-                'unit' => 'Department',
-                'week' => 'Week Period',
-                'hours' => 'Logged Hours',
-                'status' => 'Status',
-                'submitted_at' => 'Submitted Date',
-                'manager' => 'Approver',
-                'decided_at' => 'Decision Date',
-                'reason' => 'Rejection / Review Notes',
-            ],
+            $submissionColumns,
             $submissionRows,
-            'Weekly employee timesheet submissions, approval workflows, and supervisor turnaround tracking.',
+            $ctx->projectId !== null && $projectLabel
+            ? "Weekly employee timesheet submissions, approval workflows, and supervisor turnaround tracking for {$projectLabel}."
+            : 'Weekly employee timesheet submissions, approval workflows, and supervisor turnaround tracking.',
             $truncated
         );
 
@@ -323,7 +357,7 @@ final class TimesheetComplianceReport extends Report
                 'employee' => 'Employee',
                 'unit' => 'Department',
                 'weeks' => 'Weeks Evaluated',
-                'logged' => 'Logged Hours',
+                'logged' => $ctx->projectId !== null ? 'Project Hours' : 'Logged Hours',
                 'capacity' => 'Planned Capacity',
                 'utilization' => 'Utilization %',
                 'variance' => 'Variance',

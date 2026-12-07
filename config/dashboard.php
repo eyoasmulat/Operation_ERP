@@ -14,6 +14,9 @@ return [
     // Number of metrics displayed before the "More metrics" section.
     'featured_metric_count' => (int) env('DASHBOARD_FEATURED_METRIC_COUNT', 5),
 
+    // Weekly buckets in the KPI card sparklines. Each bucket covers seven days.
+    'trend_weeks' => max(2, (int) env('DASHBOARD_TREND_WEEKS', 8)),
+
     // Rolling window for the "completed" and on-time figures in the team performance panel.
     'performance_days' => (int) env('DASHBOARD_PERFORMANCE_DAYS', 30),
 
@@ -31,7 +34,10 @@ return [
         'tasks.active',
         'tasks.overdue',
         'tasks.in_progress',
+        'tasks.completed',
+        'tasks.blocked',
         'tasks.due_soon',
+        'tasks.awaiting_review',
         'projects.active',
         'projects.at_risk',
         'tickets.open',

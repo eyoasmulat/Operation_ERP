@@ -7,7 +7,6 @@ use App\Reports\ReportContext;
 use App\Reports\ReportResult;
 use App\Reports\Support;
 use Carbon\Carbon;
-use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
 final class MeetingActionItemReport extends Report
@@ -210,7 +209,7 @@ final class MeetingActionItemReport extends Report
             $mid = (int) $ai->meeting_id;
             $actionItemsByMeeting[$mid][] = $ai;
 
-            $isDone = in_array($ai->status, ['done', 'completed'], true) || ($ai->task_completed_at !== null);
+            $isDone = in_array($ai->status, $closedActionStatuses, true) || ($ai->task_completed_at !== null);
             $isOverdue = ! $isDone && ! in_array($ai->status, $closedActionStatuses, true) && $ai->due_date !== null && $ai->due_date < $today;
 
             if ($isDone) {
@@ -390,7 +389,7 @@ final class MeetingActionItemReport extends Report
                     'ai_pending' => 0,
                 ];
                 $employeeStats[$ownerId]['ai_assigned']++;
-                $isDone = in_array($ai->status, ['done', 'completed'], true) || ($ai->task_completed_at !== null);
+                $isDone = in_array($ai->status, $closedActionStatuses, true) || ($ai->task_completed_at !== null);
                 if ($isDone) {
                     $employeeStats[$ownerId]['ai_completed']++;
                 } else {
@@ -461,9 +460,9 @@ final class MeetingActionItemReport extends Report
                 ->get();
 
             $prevTotalAI = $prevAIs->count();
-            $prevCompletedAI = $prevAIs->whereIn('status', ['done', 'completed'])->count();
+            $prevCompletedAI = $prevAIs->whereIn('status', $closedActionStatuses)->count();
             $prevPendingAI = $prevTotalAI - $prevCompletedAI;
-            $prevOverdueAI = $prevAIs->filter(fn ($ai) => ! in_array($ai->status, ['done', 'completed', 'cancelled'], true) && $ai->due_date && $ai->due_date < $today)->count();
+            $prevOverdueAI = $prevAIs->filter(fn ($ai) => ! in_array($ai->status, $closedActionStatuses, true) && $ai->due_date && $ai->due_date < $today)->count();
             $prevAIRate = $prevTotalAI > 0 ? (int) round(($prevCompletedAI / $prevTotalAI) * 100) : null;
 
             $prevData = [
@@ -653,7 +652,7 @@ final class MeetingActionItemReport extends Report
 
         foreach ($actionItems as $ai) {
             $m = $meetingLookup[(int) $ai->meeting_id] ?? null;
-            $isDone = in_array($ai->status, ['done', 'completed'], true) || ($ai->task_completed_at !== null);
+            $isDone = in_array($ai->status, $closedActionStatuses, true) || ($ai->task_completed_at !== null);
             $isOverdue = ! $isDone && ! in_array($ai->status, $closedActionStatuses, true) && $ai->due_date !== null && $ai->due_date < $today;
 
             $statusLabel = 'Pending';
@@ -847,32 +846,62 @@ final class MeetingActionItemReport extends Report
     private function buildEmptyStateSections(ReportResult $r, int $limit): void
     {
         $r->section('Meeting Records', [
-            'number' => 'Meeting Number', 'title' => 'Meeting Title', 'start_date' => 'Start Date', 'start_time' => 'Start Time',
-            'end_date' => 'End Date', 'end_time' => 'End Time', 'location' => 'Location', 'department' => 'Department',
-            'project' => 'Project', 'organizer' => 'Organizer', 'status' => 'Status', 'participants' => 'Participants',
-            'action_items' => 'Action Items', 'type' => 'Meeting Type', 'duration' => 'Duration',
-            'action_items_completed' => 'Completed Actions', 'action_items_pending' => 'Pending Actions',
-            'action_items_overdue' => 'Overdue Actions', 'action' => 'Action',
+            'number' => 'Meeting Number',
+            'title' => 'Meeting Title',
+            'start_date' => 'Start Date',
+            'start_time' => 'Start Time',
+            'end_date' => 'End Date',
+            'end_time' => 'End Time',
+            'location' => 'Location',
+            'department' => 'Department',
+            'project' => 'Project',
+            'organizer' => 'Organizer',
+            'status' => 'Status',
+            'participants' => 'Participants',
+            'action_items' => 'Action Items',
+            'type' => 'Meeting Type',
+            'duration' => 'Duration',
+            'action_items_completed' => 'Completed Actions',
+            'action_items_pending' => 'Pending Actions',
+            'action_items_overdue' => 'Overdue Actions',
+            'action' => 'Action',
         ], [], 'No meetings found matching the selected filters.', false);
 
         $r->section('Meeting action item accountability', [
-            'meeting_number' => 'Meeting #', 'meeting_title' => 'Meeting Title', 'title' => 'Action Item',
-            'notes' => 'Description / Notes', 'owner' => 'Assigned Employee', 'department' => 'Department',
-            'project' => 'Project', 'assigned_date' => 'Assigned Date', 'due_date' => 'Due Date',
-            'completion_date' => 'Completion Date', 'status' => 'Status', 'days_overdue' => 'Days Overdue',
+            'meeting_number' => 'Meeting #',
+            'meeting_title' => 'Meeting Title',
+            'title' => 'Action Item',
+            'notes' => 'Description / Notes',
+            'owner' => 'Assigned Employee',
+            'department' => 'Department',
+            'project' => 'Project',
+            'assigned_date' => 'Assigned Date',
+            'due_date' => 'Due Date',
+            'completion_date' => 'Completion Date',
+            'status' => 'Status',
+            'days_overdue' => 'Days Overdue',
         ], [], 'No action items found matching the selected filters.', false);
 
         $r->section('Employee meeting participation analysis', [
-            'employee' => 'Employee Name', 'department' => 'Department', 'organized' => 'Meetings Organized',
-            'attended' => 'Meetings Attended', 'missed' => 'Meetings Missed', 'action_items_assigned' => 'Action Items Assigned',
-            'action_items_completed' => 'Completed Actions', 'action_items_pending' => 'Pending Actions',
+            'employee' => 'Employee Name',
+            'department' => 'Department',
+            'organized' => 'Meetings Organized',
+            'attended' => 'Meetings Attended',
+            'missed' => 'Meetings Missed',
+            'action_items_assigned' => 'Action Items Assigned',
+            'action_items_completed' => 'Completed Actions',
+            'action_items_pending' => 'Pending Actions',
             'completion_rate' => 'Completion Rate',
         ], [], 'No employee meeting participation records found.', false);
 
         $r->section('Department meeting productivity & discipline', [
-            'department' => 'Department', 'total_meetings' => 'Total Meetings', 'total_hours' => 'Total Meeting Hours',
-            'avg_duration' => 'Avg Duration', 'without_participants' => 'Without Participants',
-            'without_action_items' => 'Without Action Items', 'completed_meetings' => 'Completed Meetings',
+            'department' => 'Department',
+            'total_meetings' => 'Total Meetings',
+            'total_hours' => 'Total Meeting Hours',
+            'avg_duration' => 'Avg Duration',
+            'without_participants' => 'Without Participants',
+            'without_action_items' => 'Without Action Items',
+            'completed_meetings' => 'Completed Meetings',
             'completion_rate' => 'Meeting Completion %',
         ], [], 'No department meeting records found.', false);
     }
@@ -892,11 +921,11 @@ final class MeetingActionItemReport extends Report
         $tone = $direction === 'flat'
             ? 'neutral'
             : (($direction === 'up') !== $lowerIsBetter ? 'good' : 'bad');
-        $differenceLabel = ($difference > 0 ? '+' : '') . $difference . ($percentagePoints ? ' pp' : '');
+        $differenceLabel = ($difference > 0 ? '+' : '').$difference.($percentagePoints ? ' pp' : '');
         $percentChange = $previous == 0
             ? null
-            : (($difference > 0 ? '+' : '') . round($difference / abs($previous) * 100, 1) . '%');
-        $previousLabel = $percentagePoints ? round($previous) . '%' : $previous;
+            : (($difference > 0 ? '+' : '').round($difference / abs($previous) * 100, 1).'%');
+        $previousLabel = $percentagePoints ? round($previous).'%' : $previous;
 
         return [
             'previous' => $previousLabel,

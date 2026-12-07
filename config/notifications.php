@@ -2,7 +2,8 @@
 
 /*
 | Recipient role keys used in default_recipients / available_recipients:
-| assignee, owner, reporter, reviewer, requester, reporting_manager, project_leads, plan_reviewers
+| assignee, owner, reporter, reviewer, requester, reporting_manager, project_leads, plan_reviewers,
+| inventory_manager, warehouse_manager, approver, employee, technician
 */
 
 return [
@@ -295,6 +296,83 @@ return [
             'default_recipients' => ['assignee'],
             'available_recipients' => ['assignee'],
         ],
+        'inventory.stock.out' => [
+            'label' => 'Inventory item out of stock',
+            'critical' => false,
+            'channels' => ['database', 'mail'],
+            'default_recipients' => ['inventory_manager', 'warehouse_manager'],
+            'available_recipients' => ['inventory_manager', 'warehouse_manager'],
+        ],
+        'inventory.material_request.submitted' => [
+            'label' => 'Material request submitted',
+            'critical' => false,
+            'channels' => ['database', 'mail'],
+            'default_recipients' => ['approver'],
+            'available_recipients' => ['approver', 'inventory_manager'],
+        ],
+        'inventory.material_request.approved' => [
+            'label' => 'Material request approved',
+            'critical' => false,
+            'channels' => ['database', 'mail'],
+            'default_recipients' => ['requester'],
+            'available_recipients' => ['requester', 'inventory_manager'],
+        ],
+        'inventory.material_request.rejected' => [
+            'label' => 'Material request rejected',
+            'critical' => false,
+            'channels' => ['database', 'mail'],
+            'default_recipients' => ['requester'],
+            'available_recipients' => ['requester', 'approver', 'inventory_manager'],
+        ],
+        'inventory.material_request.issued' => [
+            'label' => 'Material issued',
+            'critical' => false,
+            'channels' => ['database', 'mail'],
+            'default_recipients' => ['requester'],
+            'available_recipients' => ['requester', 'inventory_manager'],
+        ],
+        'inventory.transfer.dispatched' => [
+            'label' => 'Stock transfer dispatched',
+            'critical' => false,
+            'channels' => ['database', 'mail'],
+            'default_recipients' => ['warehouse_manager'],
+            'available_recipients' => ['warehouse_manager', 'inventory_manager'],
+        ],
+        'inventory.transfer.received' => [
+            'label' => 'Stock transfer received',
+            'critical' => false,
+            'channels' => ['database', 'mail'],
+            'default_recipients' => ['warehouse_manager'],
+            'available_recipients' => ['warehouse_manager', 'inventory_manager'],
+        ],
+        'inventory.transfer.discrepancy' => [
+            'label' => 'Stock transfer quantity discrepancy',
+            'critical' => false,
+            'channels' => ['database', 'mail'],
+            'default_recipients' => ['inventory_manager'],
+            'available_recipients' => ['inventory_manager', 'warehouse_manager'],
+        ],
+        'inventory.asset.assigned' => [
+            'label' => 'Inventory asset assigned',
+            'critical' => false,
+            'channels' => ['database', 'mail'],
+            'default_recipients' => ['employee'],
+            'available_recipients' => ['employee', 'inventory_manager'],
+        ],
+        'inventory.asset.returned' => [
+            'label' => 'Inventory asset returned',
+            'critical' => false,
+            'channels' => ['database', 'mail'],
+            'default_recipients' => ['inventory_manager'],
+            'available_recipients' => ['inventory_manager', 'warehouse_manager'],
+        ],
+        'inventory.asset.overdue_return' => [
+            'label' => 'Overdue inventory asset return',
+            'critical' => false,
+            'channels' => ['database', 'mail'],
+            'default_recipients' => ['employee', 'inventory_manager'],
+            'available_recipients' => ['employee', 'inventory_manager'],
+        ],
         'crm.lead.assigned' => [
             'label' => 'Lead assigned or reassigned',
             'critical' => false,
@@ -549,6 +627,10 @@ return [
         'project_leads' => 'Project owner and lead',
         'plan_reviewers' => 'Weekly plan reviewer (or owner)',
         'subject' => 'The person whose access changed',
+        'inventory_manager' => 'Inventory manager (warehouse management permission)',
+        'warehouse_manager' => 'Manager of the related warehouse',
+        'approver' => 'Material request approver',
+        'employee' => 'Employee receiving or returning the asset',
     ],
 
     'reminders' => [

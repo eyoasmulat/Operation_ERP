@@ -17,6 +17,21 @@ class IdSequenceService
             throw new InvalidArgumentException("No ID sequence is configured for [{$key}].");
         }
 
+        return $this->nextWithDefinition($key, $definition, $date);
+    }
+
+    /**
+     * Issue the next number for a sequence whose prefix is resolved at runtime
+     * (for example one item-code sequence per inventory category).
+     *
+     * @param  array{prefix: string, padding?: int, yearly?: bool}  $definition
+     */
+    public function nextWithDefinition(string $key, array $definition, ?CarbonInterface $date = null): string
+    {
+        if (! isset($definition['prefix'])) {
+            throw new InvalidArgumentException("The ID sequence definition for [{$key}] requires a prefix.");
+        }
+
         $year = ($definition['yearly'] ?? true) ? ($date ?? now())->year : 0;
 
         return DB::transaction(function () use ($key, $year, $definition): string {

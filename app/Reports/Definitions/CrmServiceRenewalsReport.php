@@ -7,7 +7,6 @@ use App\Reports\ReportContext;
 use App\Reports\ReportResult;
 use App\Reports\Support;
 use Carbon\Carbon;
-use Illuminate\Support\Facades\DB;
 
 final class CrmServiceRenewalsReport extends Report
 {

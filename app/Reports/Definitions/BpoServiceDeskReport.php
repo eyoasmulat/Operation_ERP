@@ -126,14 +126,25 @@ final class BpoServiceDeskReport extends Report
             $r->card('SLA Breaches', 0, 'Tickets violating SLA', 'neutral');
 
             $r->section('BPO Agent Productivity & Workload', [
-                'agent' => 'BPO Agent', 'total' => 'Total Assigned', 'open' => 'Open Backlog',
-                'closed' => 'Resolved', 'avg_response' => 'Avg Response', 'avg_closure' => 'Avg Closure', 'sla_breaches' => 'SLA Breaches',
+                'agent' => 'BPO Agent',
+                'total' => 'Total Assigned',
+                'open' => 'Open Backlog',
+                'closed' => 'Resolved',
+                'avg_response' => 'Avg Response',
+                'avg_closure' => 'Avg Closure',
+                'sla_breaches' => 'SLA Breaches',
             ], [], 'No agent productivity records found.');
 
             $r->section('BPO Service Desk Ticket Records', [
-                'number' => 'Ticket #', 'title' => 'Title', 'category' => 'Category', 'status' => 'Status',
-                'priority' => 'Priority', 'owner' => 'Agent', 'first_response' => 'Response (hrs)',
-                'closure_time' => 'Closure (hrs)', 'sla' => 'SLA Status',
+                'number' => 'Ticket #',
+                'title' => 'Title',
+                'category' => 'Category',
+                'status' => 'Status',
+                'priority' => 'Priority',
+                'owner' => 'Agent',
+                'first_response' => 'Response (hrs)',
+                'closure_time' => 'Closure (hrs)',
+                'sla' => 'SLA Status',
             ], [], 'No tickets match criteria.');
 
             return $r;
@@ -171,6 +182,7 @@ final class BpoServiceDeskReport extends Report
             }
             $agentStats[$ownerId]['total']++;
 
+            $isClosed = in_array($t->status, Support::ticketClosed(), true);
             $isClosed = in_array($t->status, ['resolved', 'closed'], true);
             if ($isClosed) {
                 $closedCount++;
@@ -264,6 +276,7 @@ final class BpoServiceDeskReport extends Report
                 ? round(Carbon::parse($t->reported_on)->diffInMinutes(Carbon::parse($closeTs)) / 60, 1).'h'
                 : '—';
 
+            $slaStatus = $t->sla_breached ? 'Breached' : (in_array($t->status, Support::ticketClosed(), true) ? 'Met' : 'Active');
             $slaStatus = $t->sla_breached ? 'Breached' : (in_array($t->status, ['resolved', 'closed'], true) ? 'Met' : 'Active');
 
             return [

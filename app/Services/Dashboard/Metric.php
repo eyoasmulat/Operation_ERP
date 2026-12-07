@@ -4,6 +4,7 @@ namespace App\Services\Dashboard;
 
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 
 final class Metric
 {
@@ -25,9 +26,15 @@ final class Metric
         public readonly ?string $hint = null,
     ) {}
 
+    /** @return Builder<Model> */
+    public function scopedBuilder(DashboardContext $c): Builder
+    {
+        return ($this->query)($c);
+    }
+
     public function builder(DashboardContext $c): Builder
     {
-        return $c->constrainCreated(($this->query)($c));
+        return $c->constrainCreated($this->scopedBuilder($c));
     }
 
     public function count(DashboardContext $c): int

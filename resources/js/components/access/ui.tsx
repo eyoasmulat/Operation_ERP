@@ -10,7 +10,7 @@ export const selectClass =
     'h-10 w-full appearance-none rounded-xl border border-input bg-card pl-3.5 pr-10 text-sm text-foreground outline-none transition-all placeholder:text-muted-foreground/70 shadow-2xs hover:border-primary/40 focus:border-primary focus:ring-3 focus:ring-primary/15 disabled:bg-muted disabled:text-muted-foreground bg-[url("data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2216%22%20height%3D%2216%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%2364748b%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22m6%209%206%206%206-6%22%2F%3E%3C%2Fsvg%3E")] bg-[length:16px_16px] bg-[right_12px_center] bg-no-repeat cursor-pointer';
 
 export const textareaClass =
-    'min-h-[100px] w-full rounded-xl border border-input bg-card px-3.5 py-2.5 text-sm leading-relaxed text-foreground outline-none transition-all placeholder:text-muted-foreground/70 shadow-2xs hover:border-primary/40 focus:border-primary focus:ring-3 focus:ring-primary/15 disabled:bg-muted disabled:text-muted-foreground resize-y';
+    'min-h-[100px] w-full rounded-xl border border-input bg-card px-5 py-2.5 text-sm leading-relaxed text-foreground outline-none transition-all placeholder:text-muted-foreground/70 shadow-2xs hover:border-primary/40 focus:border-primary focus:ring-3 focus:ring-primary/15 disabled:bg-muted disabled:text-muted-foreground resize-y';
 
 export const primaryButton =
     'inline-flex h-10 items-center justify-center rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-xs transition-all hover:bg-[#004AAD] hover:shadow-sm active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60';

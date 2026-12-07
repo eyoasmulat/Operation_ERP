@@ -8,8 +8,6 @@ use App\Reports\ReportQueries;
 use App\Reports\ReportResult;
 use App\Reports\Support;
 use Carbon\CarbonImmutable;
-use Illuminate\Database\Query\Builder;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 final class DailyOperationsReport extends Report
@@ -50,10 +48,10 @@ final class DailyOperationsReport extends Report
         $user = $ctx->user;
         $day = (string) $ctx->fromDate();
         $prevDay = CarbonImmutable::parse($day)->subDay()->toDateString();
-        $dayStart = $day . ' 00:00:00';
-        $dayEnd = $day . ' 23:59:59';
-        $prevStart = $prevDay . ' 00:00:00';
-        $prevEnd = $prevDay . ' 23:59:59';
+        $dayStart = $day.' 00:00:00';
+        $dayEnd = $day.' 23:59:59';
+        $prevStart = $prevDay.' 00:00:00';
+        $prevEnd = $prevDay.' 23:59:59';
 
         $r = ReportResult::make()->skipSectionCharts();
 
@@ -111,10 +109,10 @@ final class DailyOperationsReport extends Report
             ], $attentionItems, 'Critical bottlenecks, overdue deliverables, SLA alerts, and blocked work requiring immediate management intervention.');
         }
 
-        if (!$r->hasContent()) {
+        if (! $r->hasContent()) {
             $r->note('Your role does not include access to any module covered by this report.');
         } else {
-            $r->note('Report date: ' . CarbonImmutable::parse($day)->format('l, j F Y') . ' · Previous day comparison: ' . CarbonImmutable::parse($prevDay)->format('j M Y') . '.');
+            $r->note('Report date: '.CarbonImmutable::parse($day)->format('l, j F Y').' · Previous day comparison: '.CarbonImmutable::parse($prevDay)->format('j M Y').'.');
             $r->note('Real-time operational dashboard scoped to your organizational units and permissions.');
         }
 
@@ -158,9 +156,9 @@ final class DailyOperationsReport extends Report
         $doneYesterdayCount = (clone $tasksQuery)->whereBetween('tasks.completed_at', [$prevStart, $prevEnd])->count();
 
         $overdueCount = (clone $openTasks)->where('tasks.due_date', '<', $day)->count();
-        $blockedCount = (clone $openTasks)->where('tasks.status', 'blocked')->count();
+        $blockedCount = (clone $openTasks)->whereIn('tasks.status', Support::taskBlocked())->count();
         $inProgressCount = (clone $openTasks)->where('tasks.status', 'in_progress')->count();
-        $pendingCount = (clone $openTasks)->whereIn('tasks.status', ['pending', 'draft', 'todo', 'backlog'])->count();
+        $pendingCount = (clone $openTasks)->whereNotIn('tasks.status', array_merge(Support::taskBlocked(), ['in_progress']))->count();
 
         // On-time completion today
         $completedTodayTasks = (clone $tasksQuery)
@@ -168,7 +166,7 @@ final class DailyOperationsReport extends Report
             ->select(['tasks.id', 'tasks.task_number', 'tasks.title', 'tasks.due_date', 'tasks.original_due_date', 'tasks.completed_at', 'tasks.assignee_user_id', 'tasks.project_id', 'tasks.organizational_unit_id'])
             ->get();
 
-        $onTimeCount = $completedTodayTasks->filter(function ($t) use ($day) {
+        $onTimeCount = $completedTodayTasks->filter(function ($t) {
             $targetDue = $t->due_date ?: $t->original_due_date;
 
             return $targetDue === null || CarbonImmutable::parse($t->completed_at)->toDateString() <= (string) $targetDue;
@@ -179,14 +177,14 @@ final class DailyOperationsReport extends Report
             : ($doneTodayCount > 0 ? 100.0 : 0.0);
 
         // Cards: Task Performance
-        $r->card('Tasks due today', $dueTodayCount, 'Open tasks with deadline on ' . $day, $dueTodayCount > 0 ? 'neutral' : 'good', $this->comparison($dueTodayCount, $dueYesterdayCount), 'Task Performance');
-        $r->card('Tasks completed today', $doneTodayCount, 'Completed during ' . $day, $doneTodayCount > 0 ? 'good' : 'neutral', $this->comparison($doneTodayCount, $doneYesterdayCount), 'Task Performance');
+        $r->card('Tasks due today', $dueTodayCount, 'Open tasks with deadline on '.$day, $dueTodayCount > 0 ? 'neutral' : 'good', $this->comparison($dueTodayCount, $dueYesterdayCount), 'Task Performance');
+        $r->card('Tasks completed today', $doneTodayCount, 'Completed during '.$day, $doneTodayCount > 0 ? 'good' : 'neutral', $this->comparison($doneTodayCount, $doneYesterdayCount), 'Task Performance');
         $r->card('Overdue tasks', $overdueCount, 'Open tasks past target deadline', $overdueCount > 0 ? 'warn' : 'good', null, 'Task Performance');
         $r->card('Blocked tasks', $blockedCount, 'Open tasks marked blocked', $blockedCount > 0 ? 'bad' : 'good', null, 'Task Performance');
         $r->card('Tasks in progress', $inProgressCount, 'Currently active tasks', 'neutral', null, 'Task Performance');
         $r->card('Pending tasks', $pendingCount, 'Backlog or pending initiation', 'neutral', null, 'Task Performance');
-        $r->card('Task completion rate', $completionRate . '%', $doneTodayCount . ' of ' . ($doneTodayCount + $dueTodayCount) . ' due/closed work', $completionRate >= 80 ? 'good' : ($completionRate < 50 ? 'warn' : 'neutral'), null, 'Task Performance');
-        $r->card('Completed on time', $doneTodayCount > 0 ? Support::pct($onTimeCount, $doneTodayCount) : '—', $onTimeCount . ' of ' . $doneTodayCount . ' completed without delay', $onTimeCount === $doneTodayCount && $doneTodayCount > 0 ? 'good' : ($onTimeCount < $doneTodayCount ? 'warn' : 'neutral'), null, 'Task Performance');
+        $r->card('Task completion rate', $completionRate.'%', $doneTodayCount.' of '.($doneTodayCount + $dueTodayCount).' due/closed work', $completionRate >= 80 ? 'good' : ($completionRate < 50 ? 'warn' : 'neutral'), null, 'Task Performance');
+        $r->card('Completed on time', $doneTodayCount > 0 ? Support::pct($onTimeCount, $doneTodayCount) : '—', $onTimeCount.' of '.$doneTodayCount.' completed without delay', $onTimeCount === $doneTodayCount && $doneTodayCount > 0 ? 'good' : ($onTimeCount < $doneTodayCount ? 'warn' : 'neutral'), null, 'Task Performance');
 
         // Charts: Daily Task Status Distribution (Donut)
         $r->chart('Daily task status distribution', [
@@ -238,17 +236,17 @@ final class DailyOperationsReport extends Report
             'priority' => 'Priority',
             'due' => 'Due Date',
             'completion' => 'Completion Status',
-        ], $dueTodayList->map(fn($t) => [
-                'number' => Support::link((string) $t->task_number, '/tasks/' . $t->id),
-                'title' => $t->title,
-                'project' => $t->project_number ? $t->project_number . ' · ' . $t->project_name : '—',
-                'assignee' => $t->assignee_user_id ? ($assigneeNames[(int) $t->assignee_user_id] ?? '—') : 'Unassigned',
-                'department' => $unitNames[(int) $t->organizational_unit_id] ?? '—',
-                'status' => Support::statusLabel('task', $t->status),
-                'priority' => Support::humanize($t->priority),
-                'due' => Support::date($t->due_date),
-                'completion' => 'Pending (Due Today)',
-            ])->all(), 'Open tasks scheduled with a delivery deadline on ' . $day . '.');
+        ], $dueTodayList->map(fn ($t) => [
+            'number' => Support::link((string) $t->task_number, '/tasks/'.$t->id),
+            'title' => $t->title,
+            'project' => $t->project_number ? $t->project_number.' · '.$t->project_name : '—',
+            'assignee' => $t->assignee_user_id ? ($assigneeNames[(int) $t->assignee_user_id] ?? '—') : 'Unassigned',
+            'department' => $unitNames[(int) $t->organizational_unit_id] ?? '—',
+            'status' => Support::statusLabel('task', $t->status),
+            'priority' => Support::humanize($t->priority),
+            'due' => Support::date($t->due_date),
+            'completion' => 'Pending (Due Today)',
+        ])->all(), 'Open tasks scheduled with a delivery deadline on '.$day.'.');
 
         // Build Table 5.B: Tasks Completed Today
         $completedTodayDetails = (clone $tasksQuery)
@@ -290,16 +288,16 @@ final class DailyOperationsReport extends Report
             $delayDays = $targetDue !== null ? Support::days((string) $targetDue, CarbonImmutable::parse($t->completed_at)->toDateString()) : 0;
 
             return [
-                'number' => Support::link((string) $t->task_number, '/tasks/' . $t->id),
+                'number' => Support::link((string) $t->task_number, '/tasks/'.$t->id),
                 'title' => $t->title,
-                'project' => $t->project_number ? $t->project_number . ' · ' . $t->project_name : '—',
+                'project' => $t->project_number ? $t->project_number.' · '.$t->project_name : '—',
                 'assignee' => $t->assignee_user_id ? ($compAssigneeNames[(int) $t->assignee_user_id] ?? '—') : 'Unassigned',
                 'department' => $compUnitNames[(int) $t->organizational_unit_id] ?? '—',
-                'completed_at' => Support::time($t->completed_at) . ' · ' . Support::date($t->completed_at),
+                'completed_at' => Support::time($t->completed_at).' · '.Support::date($t->completed_at),
                 'due' => $targetDue ? Support::date($targetDue) : '—',
-                'timeliness' => $isOnTime ? 'On Time' : 'Late (+' . $delayDays . 'd)',
+                'timeliness' => $isOnTime ? 'On Time' : 'Late (+'.$delayDays.'d)',
             ];
-        })->all(), 'Tasks marked finished or completed during ' . $day . '.');
+        })->all(), 'Tasks marked finished or completed during '.$day.'.');
 
         // Build Table 5.C: Overdue Tasks
         $overdueList = (clone $openTasks)
@@ -338,17 +336,17 @@ final class DailyOperationsReport extends Report
             $daysLate = max(1, (int) Support::days($t->due_date, $day));
 
             return [
-                'number' => Support::link((string) $t->task_number, '/tasks/' . $t->id),
+                'number' => Support::link((string) $t->task_number, '/tasks/'.$t->id),
                 'title' => $t->title,
-                'project' => $t->project_number ? $t->project_number . ' · ' . $t->project_name : '—',
+                'project' => $t->project_number ? $t->project_number.' · '.$t->project_name : '—',
                 'assignee' => $t->assignee_user_id ? ($overdueAssignees[(int) $t->assignee_user_id] ?? '—') : 'Unassigned',
                 'department' => $overdueUnits[(int) $t->organizational_unit_id] ?? '—',
                 'status' => Support::statusLabel('task', $t->status),
                 'priority' => Support::humanize($t->priority),
                 'due' => Support::date($t->due_date),
-                'days_overdue' => $daysLate . ' days',
+                'days_overdue' => $daysLate.' days',
             ];
-        })->all(), 'Open tasks whose target completion date expired before ' . $day . '.');
+        })->all(), 'Open tasks whose target completion date expired before '.$day.'.');
 
         // Collect Attention Items for Tasks (High-priority overdue or blocked)
         foreach ($overdueList->take(20) as $t) {
@@ -356,22 +354,22 @@ final class DailyOperationsReport extends Report
             if ($t->priority === 'urgent' || $t->priority === 'high' || $daysLate >= 3) {
                 $attentionItems[] = [
                     'type' => 'Overdue Task',
-                    'reference' => Support::link($t->task_number . ' · ' . $t->title, '/tasks/' . $t->id),
+                    'reference' => Support::link($t->task_number.' · '.$t->title, '/tasks/'.$t->id),
                     'department' => $overdueUnits[(int) $t->organizational_unit_id] ?? '—',
                     'severity' => Support::humanize($t->priority),
-                    'delay' => $daysLate . 'd overdue',
+                    'delay' => $daysLate.'d overdue',
                     'owner' => $t->assignee_user_id ? ($overdueAssignees[(int) $t->assignee_user_id] ?? '—') : 'Unassigned',
                 ];
             }
         }
 
-        $blockedList = (clone $openTasks)->where('tasks.status', 'blocked')->limit(10)->get();
+        $blockedList = (clone $openTasks)->whereIn('tasks.status', Support::taskBlocked())->limit(10)->get();
         $blockedAssignees = Support::userNames($blockedList->pluck('assignee_user_id'));
         $blockedUnits = Support::unitNames($blockedList->pluck('organizational_unit_id'));
         foreach ($blockedList as $t) {
             $attentionItems[] = [
                 'type' => 'Blocked Task',
-                'reference' => Support::link($t->task_number . ' · ' . $t->title, '/tasks/' . $t->id),
+                'reference' => Support::link($t->task_number.' · '.$t->title, '/tasks/'.$t->id),
                 'department' => $blockedUnits[(int) $t->organizational_unit_id] ?? '—',
                 'severity' => Support::humanize($t->priority),
                 'delay' => 'Execution Blocked',
@@ -383,7 +381,7 @@ final class DailyOperationsReport extends Report
         $unitDueGroup = (clone $openTasks)->where('tasks.due_date', $day)->selectRaw('tasks.organizational_unit_id as uid, count(*) as c')->groupBy('tasks.organizational_unit_id')->pluck('c', 'uid')->all();
         $unitDoneGroup = (clone $tasksQuery)->whereBetween('tasks.completed_at', [$dayStart, $dayEnd])->selectRaw('tasks.organizational_unit_id as uid, count(*) as c')->groupBy('tasks.organizational_unit_id')->pluck('c', 'uid')->all();
         $unitOverdueGroup = (clone $openTasks)->where('tasks.due_date', '<', $day)->selectRaw('tasks.organizational_unit_id as uid, count(*) as c')->groupBy('tasks.organizational_unit_id')->pluck('c', 'uid')->all();
-        $unitBlockedGroup = (clone $openTasks)->where('tasks.status', 'blocked')->selectRaw('tasks.organizational_unit_id as uid, count(*) as c')->groupBy('tasks.organizational_unit_id')->pluck('c', 'uid')->all();
+        $unitBlockedGroup = (clone $openTasks)->whereIn('tasks.status', Support::taskBlocked())->selectRaw('tasks.organizational_unit_id as uid, count(*) as c')->groupBy('tasks.organizational_unit_id')->pluck('c', 'uid')->all();
 
         $allUnitIds = array_unique([...array_keys($unitDueGroup), ...array_keys($unitDoneGroup), ...array_keys($unitOverdueGroup), ...array_keys($unitBlockedGroup)]);
         foreach ($allUnitIds as $uid) {
@@ -402,7 +400,7 @@ final class DailyOperationsReport extends Report
         if ($doneTodayCount > 0) {
             $insights[] = [
                 'observation' => 'Task Execution Velocity',
-                'evidence' => $doneTodayCount . ' task(s) completed on ' . $day . ' (' . $onTimeCount . ' on-time). Daily completion rate is ' . $completionRate . '%.',
+                'evidence' => $doneTodayCount.' task(s) completed on '.$day.' ('.$onTimeCount.' on-time). Daily completion rate is '.$completionRate.'%.',
             ];
         }
 
@@ -411,7 +409,7 @@ final class DailyOperationsReport extends Report
             $worstDays = $worstOverdue ? max(1, (int) Support::days($worstOverdue->due_date, $day)) : 0;
             $insights[] = [
                 'observation' => 'Overdue Task Concentration',
-                'evidence' => $overdueCount . ' task(s) in the active pipeline are overdue. Longest delay: ' . $worstDays . ' days on Task ' . $worstOverdue?->task_number . '.',
+                'evidence' => $overdueCount.' task(s) in the active pipeline are overdue. Longest delay: '.$worstDays.' days on Task '.$worstOverdue?->task_number.'.',
             ];
         }
     }
@@ -455,22 +453,22 @@ final class DailyOperationsReport extends Report
         $openCount = (clone $openTickets)->count();
 
         $highPriorityCount = (clone $openTickets)
-            ->where(fn($w) => $w->whereIn('tickets.priority', ['high', 'urgent', 'critical'])->orWhereIn('tickets.severity', ['high', 'critical']))
+            ->where(fn ($w) => $w->whereIn('tickets.priority', ['high', 'urgent', 'critical'])->orWhereIn('tickets.severity', ['high', 'critical']))
             ->count();
 
         $criticalCount = (clone $openTickets)
-            ->where(fn($w) => $w->where('tickets.priority', 'critical')->orWhere('tickets.severity', 'critical'))
+            ->where(fn ($w) => $w->where('tickets.priority', 'critical')->orWhere('tickets.severity', 'critical'))
             ->count();
 
         $nearSlaCount = (clone $openTickets)
-            ->where(fn($w) => $w->where('tickets.sla_status', 'warning')
+            ->where(fn ($w) => $w->where('tickets.sla_status', 'warning')
                 ->orWhereNotNull('tickets.sla_warning_at')
                 ->orWhereRaw('tickets.resolution_due_at IS NOT NULL AND tickets.resolution_due_at >= ? AND tickets.resolution_due_at <= ?', [now(), now()->addHours(24)]))
             ->count();
 
         $slaBreachesToday = (clone $ticketsQuery)
             ->where('tickets.sla_breached', true)
-            ->where(fn($w) => $w->whereBetween('tickets.sla_breached_at', [$dayStart, $dayEnd])->orWhere('tickets.reported_on', $day))
+            ->where(fn ($w) => $w->whereBetween('tickets.sla_breached_at', [$dayStart, $dayEnd])->orWhere('tickets.reported_on', $day))
             ->count();
 
         // Average response & resolution times
@@ -480,7 +478,7 @@ final class DailyOperationsReport extends Report
             ->select(['tickets.created_at', 'tickets.first_responded_at'])
             ->get();
         $avgResponseHours = $respondedRows->isNotEmpty()
-            ? round($respondedRows->average(fn($t) => CarbonImmutable::parse($t->created_at)->diffInMinutes(CarbonImmutable::parse($t->first_responded_at))) / 60, 1)
+            ? round($respondedRows->average(fn ($t) => CarbonImmutable::parse($t->created_at)->diffInMinutes(CarbonImmutable::parse($t->first_responded_at))) / 60, 1)
             : null;
 
         $resolvedRows = (clone $ticketsQuery)
@@ -488,19 +486,19 @@ final class DailyOperationsReport extends Report
             ->select(['tickets.created_at', 'tickets.resolved_at'])
             ->get();
         $avgResolutionHours = $resolvedRows->isNotEmpty()
-            ? round($resolvedRows->average(fn($t) => CarbonImmutable::parse($t->created_at)->diffInMinutes(CarbonImmutable::parse($t->resolved_at))) / 60, 1)
+            ? round($resolvedRows->average(fn ($t) => CarbonImmutable::parse($t->created_at)->diffInMinutes(CarbonImmutable::parse($t->resolved_at))) / 60, 1)
             : null;
 
         // Cards: Ticket & Service Desk Performance
-        $r->card('Tickets received today', $receivedToday, 'Reported during ' . $day, 'neutral', $this->comparison($receivedToday, $receivedYesterday), 'Ticket & Service Desk Performance');
-        $r->card('Tickets resolved today', $resolvedToday, 'Resolved during ' . $day, $resolvedToday > 0 ? 'good' : 'neutral', $this->comparison($resolvedToday, $resolvedYesterday), 'Ticket & Service Desk Performance');
+        $r->card('Tickets received today', $receivedToday, 'Reported during '.$day, 'neutral', $this->comparison($receivedToday, $receivedYesterday), 'Ticket & Service Desk Performance');
+        $r->card('Tickets resolved today', $resolvedToday, 'Resolved during '.$day, $resolvedToday > 0 ? 'good' : 'neutral', $this->comparison($resolvedToday, $resolvedYesterday), 'Ticket & Service Desk Performance');
         $r->card('Currently open tickets', $openCount, 'Active open ticket backlog', $openCount > 20 ? 'warn' : 'neutral', null, 'Ticket & Service Desk Performance');
         $r->card('Open high-priority tickets', $highPriorityCount, 'High, urgent or critical priority', $highPriorityCount > 0 ? 'bad' : 'good', null, 'Ticket & Service Desk Performance');
         $r->card('Critical tickets', $criticalCount, 'System critical severity/priority', $criticalCount > 0 ? 'bad' : 'good', null, 'Ticket & Service Desk Performance');
         $r->card('Tickets near SLA deadline', $nearSlaCount, 'Approaching target resolution deadline', $nearSlaCount > 0 ? 'warn' : 'good', null, 'Ticket & Service Desk Performance');
         $r->card('SLA breaches today', $slaBreachesToday, 'Tickets exceeding SLA thresholds', $slaBreachesToday > 0 ? 'bad' : 'good', null, 'Ticket & Service Desk Performance');
-        $r->card('Avg first response time', $avgResponseHours !== null ? $avgResponseHours . ' hrs' : '—', 'From creation to first agent response', 'neutral', null, 'Ticket & Service Desk Performance');
-        $r->card('Avg resolution time', $avgResolutionHours !== null ? $avgResolutionHours . ' hrs' : '—', 'From creation to resolution', 'neutral', null, 'Ticket & Service Desk Performance');
+        $r->card('Avg first response time', $avgResponseHours !== null ? $avgResponseHours.' hrs' : '—', 'From creation to first agent response', 'neutral', null, 'Ticket & Service Desk Performance');
+        $r->card('Avg resolution time', $avgResolutionHours !== null ? $avgResolutionHours.' hrs' : '—', 'From creation to resolution', 'neutral', null, 'Ticket & Service Desk Performance');
 
         // Charts: Ticket Status Distribution (Donut)
         $statusCounts = (clone $ticketsQuery)->selectRaw('tickets.status as st, count(*) as c')->groupBy('tickets.status')->pluck('c', 'st')->all();
@@ -522,8 +520,8 @@ final class DailyOperationsReport extends Report
         for ($i = 6; $i >= 0; $i--) {
             $tDate = $dayCarbon->subDays($i)->toDateString();
             $tLabel = $dayCarbon->subDays($i)->format('D j M');
-            $tStart = $tDate . ' 00:00:00';
-            $tEnd = $tDate . ' 23:59:59';
+            $tStart = $tDate.' 00:00:00';
+            $tEnd = $tDate.' 23:59:59';
 
             $tOpened = (clone $allTickets)->where('tickets.reported_on', $tDate)->count();
             $tResolved = (clone $allTickets)->whereBetween('tickets.resolved_at', [$tStart, $tEnd])->count();
@@ -575,22 +573,22 @@ final class DailyOperationsReport extends Report
             'priority' => 'Priority',
             'reported_on' => 'Reported Date',
             'sla_target' => 'SLA Target',
-        ], $reportedTodayList->map(fn($t) => [
-                'number' => Support::link((string) $t->ticket_number, '/tickets/' . $t->id),
-                'title' => $t->title,
-                'category' => $t->category_name ?: 'General',
-                'workflow_area' => Support::humanize($t->workflow_area),
-                'project' => $t->project_number ? $t->project_number . ' · ' . $t->project_name : '—',
-                'owner' => $t->owner_user_id ? ($ticketOwners[(int) $t->owner_user_id] ?? '—') : 'Unassigned',
-                'status' => Support::statusLabel('ticket', $t->status),
-                'priority' => Support::humanize($t->priority),
-                'reported_on' => Support::date($t->reported_on),
-                'sla_target' => $t->target_resolution_on ? Support::date($t->target_resolution_on) : 'Standard',
-            ])->all(), 'Inbound support requests, incidents and service desk tickets opened on ' . $day . '.');
+        ], $reportedTodayList->map(fn ($t) => [
+            'number' => Support::link((string) $t->ticket_number, '/tickets/'.$t->id),
+            'title' => $t->title,
+            'category' => $t->category_name ?: 'General',
+            'workflow_area' => Support::humanize($t->workflow_area),
+            'project' => $t->project_number ? $t->project_number.' · '.$t->project_name : '—',
+            'owner' => $t->owner_user_id ? ($ticketOwners[(int) $t->owner_user_id] ?? '—') : 'Unassigned',
+            'status' => Support::statusLabel('ticket', $t->status),
+            'priority' => Support::humanize($t->priority),
+            'reported_on' => Support::date($t->reported_on),
+            'sla_target' => $t->target_resolution_on ? Support::date($t->target_resolution_on) : 'Standard',
+        ])->all(), 'Inbound support requests, incidents and service desk tickets opened on '.$day.'.');
 
         // Table 5.E: Open High-Priority Tickets
         $highPriorityList = (clone $openTickets)
-            ->where(fn($w) => $w->whereIn('tickets.priority', ['high', 'urgent', 'critical'])->orWhereIn('tickets.severity', ['high', 'critical']))
+            ->where(fn ($w) => $w->whereIn('tickets.priority', ['high', 'urgent', 'critical'])->orWhereIn('tickets.severity', ['high', 'critical']))
             ->leftJoin('ticket_categories', 'ticket_categories.id', '=', 'tickets.ticket_category_id')
             ->leftJoin('projects', 'projects.id', '=', 'tickets.project_id')
             ->select([
@@ -632,16 +630,16 @@ final class DailyOperationsReport extends Report
             $deadline = $t->resolution_due_at ? Support::date($t->resolution_due_at) : ($t->target_resolution_on ? Support::date($t->target_resolution_on) : '—');
 
             return [
-                'number' => Support::link((string) $t->ticket_number, '/tickets/' . $t->id),
+                'number' => Support::link((string) $t->ticket_number, '/tickets/'.$t->id),
                 'title' => $t->title,
                 'category' => $t->category_name ?: 'General',
-                'project' => $t->project_number ? $t->project_number . ' · ' . $t->project_name : '—',
+                'project' => $t->project_number ? $t->project_number.' · '.$t->project_name : '—',
                 'owner' => $t->owner_user_id ? ($highOwners[(int) $t->owner_user_id] ?? '—') : 'Unassigned',
                 'status' => Support::statusLabel('ticket', $t->status),
                 'priority' => Support::humanize($t->priority),
                 'reported_on' => Support::date($t->reported_on),
                 'sla_deadline' => $deadline,
-                'age' => $ageDays . 'd',
+                'age' => $ageDays.'d',
             ];
         })->all(), 'Unresolved tickets with high or critical priority requiring immediate resolution.');
 
@@ -660,7 +658,7 @@ final class DailyOperationsReport extends Report
                 'tickets.sla_paused_seconds',
                 'ticket_categories.name as category_name',
             ])
-            ->where(fn($w) => $w->whereNotNull('tickets.resolution_due_at')->orWhere('tickets.sla_breached', true)->orWhere('tickets.sla_status', 'warning'))
+            ->where(fn ($w) => $w->whereNotNull('tickets.resolution_due_at')->orWhere('tickets.sla_breached', true)->orWhere('tickets.sla_status', 'warning'))
             ->orderBy('tickets.sla_breached', 'desc')
             ->limit($ctx->limit)
             ->get();
@@ -675,12 +673,12 @@ final class DailyOperationsReport extends Report
             'breached' => 'SLA Breached',
             'paused_time' => 'Paused Time',
         ], $slaAuditList->map(function ($t) {
-            $respStatus = $t->first_responded_at ? 'Met (' . Support::time($t->first_responded_at) . ')' : ($t->first_response_due_at ? 'Target: ' . Support::time($t->first_response_due_at) : 'Pending');
+            $respStatus = $t->first_responded_at ? 'Met ('.Support::time($t->first_responded_at).')' : ($t->first_response_due_at ? 'Target: '.Support::time($t->first_response_due_at) : 'Pending');
             $resStatus = $t->resolution_due_at ? Support::date($t->resolution_due_at) : 'Active';
-            $pausedMin = $t->sla_paused_seconds > 0 ? round($t->sla_paused_seconds / 60) . ' min' : '0 min';
+            $pausedMin = $t->sla_paused_seconds > 0 ? round($t->sla_paused_seconds / 60).' min' : '0 min';
 
             return [
-                'number' => Support::link((string) $t->ticket_number, '/tickets/' . $t->id),
+                'number' => Support::link((string) $t->ticket_number, '/tickets/'.$t->id),
                 'title' => $t->title,
                 'category' => $t->category_name ?: 'General',
                 'first_response_sla' => $respStatus,
@@ -706,7 +704,7 @@ final class DailyOperationsReport extends Report
                 'tasks.task_number',
                 'tasks.title as task_title',
             ])
-            ->where(fn($w) => $w->where('tickets.reported_on', '<=', CarbonImmutable::parse($day)->subDays(7)->toDateString())
+            ->where(fn ($w) => $w->where('tickets.reported_on', '<=', CarbonImmutable::parse($day)->subDays(7)->toDateString())
                 ->orWhereNotNull('tickets.task_id'))
             ->orderBy('tickets.reported_on')
             ->limit($ctx->limit)
@@ -722,14 +720,14 @@ final class DailyOperationsReport extends Report
             'sla_status' => 'SLA Status',
         ], $agingList->map(function ($t) use ($day) {
             $ageDays = max(0, (int) Support::days($t->reported_on, $day));
-            $linked = $t->task_id ? Support::link($t->task_number . ' · ' . $t->task_title, '/tasks/' . $t->task_id) : '—';
+            $linked = $t->task_id ? Support::link($t->task_number.' · '.$t->task_title, '/tasks/'.$t->task_id) : '—';
 
             return [
-                'number' => Support::link((string) $t->ticket_number, '/tickets/' . $t->id),
+                'number' => Support::link((string) $t->ticket_number, '/tickets/'.$t->id),
                 'title' => $t->title,
                 'status' => Support::statusLabel('ticket', $t->status),
                 'priority' => Support::humanize($t->priority),
-                'age_days' => $ageDays . ' days',
+                'age_days' => $ageDays.' days',
                 'linked_task' => $linked,
                 'sla_status' => Support::humanize($t->sla_status ?: 'within_sla'),
             ];
@@ -740,10 +738,10 @@ final class DailyOperationsReport extends Report
             if ($t->priority === 'critical' || $t->severity === 'critical') {
                 $attentionItems[] = [
                     'type' => 'Critical Ticket',
-                    'reference' => Support::link($t->ticket_number . ' · ' . $t->title, '/tickets/' . $t->id),
+                    'reference' => Support::link($t->ticket_number.' · '.$t->title, '/tickets/'.$t->id),
                     'department' => $highUnits[(int) $t->organizational_unit_id] ?? '—',
                     'severity' => 'Critical',
-                    'delay' => max(0, (int) Support::days($t->reported_on, $day)) . 'd Open',
+                    'delay' => max(0, (int) Support::days($t->reported_on, $day)).'d Open',
                     'owner' => $t->owner_user_id ? ($highOwners[(int) $t->owner_user_id] ?? '—') : 'Unassigned',
                 ];
             }
@@ -755,7 +753,7 @@ final class DailyOperationsReport extends Report
         foreach ($breachedList as $t) {
             $attentionItems[] = [
                 'type' => 'SLA Breached Ticket',
-                'reference' => Support::link($t->ticket_number . ' · ' . $t->title, '/tickets/' . $t->id),
+                'reference' => Support::link($t->ticket_number.' · '.$t->title, '/tickets/'.$t->id),
                 'department' => $breachedUnits[(int) $t->organizational_unit_id] ?? '—',
                 'severity' => Support::humanize($t->priority),
                 'delay' => 'SLA Target Exceeded',
@@ -765,7 +763,7 @@ final class DailyOperationsReport extends Report
 
         // Aggregate unit metrics for tickets
         $unitOpenTickets = (clone $openTickets)->selectRaw('tickets.organizational_unit_id as uid, count(*) as c')->groupBy('tickets.organizational_unit_id')->pluck('c', 'uid')->all();
-        $unitHighTickets = (clone $openTickets)->where(fn($w) => $w->whereIn('tickets.priority', ['high', 'urgent', 'critical'])->orWhereIn('tickets.severity', ['high', 'critical']))->selectRaw('tickets.organizational_unit_id as uid, count(*) as c')->groupBy('tickets.organizational_unit_id')->pluck('c', 'uid')->all();
+        $unitHighTickets = (clone $openTickets)->where(fn ($w) => $w->whereIn('tickets.priority', ['high', 'urgent', 'critical'])->orWhereIn('tickets.severity', ['high', 'critical']))->selectRaw('tickets.organizational_unit_id as uid, count(*) as c')->groupBy('tickets.organizational_unit_id')->pluck('c', 'uid')->all();
 
         foreach (array_unique([...array_keys($unitOpenTickets), ...array_keys($unitHighTickets)]) as $uid) {
             $u = (int) $uid;
@@ -780,13 +778,13 @@ final class DailyOperationsReport extends Report
         // Insights for tickets
         $insights[] = [
             'observation' => 'Service Desk Daily Balance',
-            'evidence' => $receivedToday . ' ticket(s) received vs. ' . $resolvedToday . ' resolved on ' . $day . '. Open queue backlog stands at ' . $openCount . ' (' . $highPriorityCount . ' high/critical).',
+            'evidence' => $receivedToday.' ticket(s) received vs. '.$resolvedToday.' resolved on '.$day.'. Open queue backlog stands at '.$openCount.' ('.$highPriorityCount.' high/critical).',
         ];
 
         if ($slaBreachesToday > 0) {
             $insights[] = [
                 'observation' => 'SLA Compliance Alert',
-                'evidence' => $slaBreachesToday . ' ticket(s) breached SLA deadlines today. Urgent triage is required to restore SLA posture.',
+                'evidence' => $slaBreachesToday.' ticket(s) breached SLA deadlines today. Urgent triage is required to restore SLA posture.',
             ];
         }
     }
@@ -815,7 +813,7 @@ final class DailyOperationsReport extends Report
         $scheduledYesterday = (clone $meetingsQuery)->whereBetween('meetings.starts_at', [$prevStart, $prevEnd])->count();
         $completedToday = (clone $meetingsQuery)->whereBetween('meetings.starts_at', [$dayStart, $dayEnd])->where('meetings.status', 'completed')->count();
 
-        $r->card('Meetings scheduled today', $scheduledToday, 'Operational sessions on ' . $day, 'neutral', $this->comparison($scheduledToday, $scheduledYesterday), 'Meetings & Weekly Commitments');
+        $r->card('Meetings scheduled today', $scheduledToday, 'Operational sessions on '.$day, 'neutral', $this->comparison($scheduledToday, $scheduledYesterday), 'Meetings & Weekly Commitments');
         $r->card('Meetings completed today', $completedToday, 'Concluded sessions', $completedToday > 0 ? 'good' : 'neutral', null, 'Meetings & Weekly Commitments');
 
         // Meetings table
@@ -836,7 +834,7 @@ final class DailyOperationsReport extends Report
             ->limit($ctx->limit)
             ->get();
 
-        $meetingIds = $meetingsList->pluck('id')->map(fn($id) => (int) $id)->all();
+        $meetingIds = $meetingsList->pluck('id')->map(fn ($id) => (int) $id)->all();
         $organizerNames = Support::userNames($meetingsList->pluck('organizer_user_id'));
 
         $participantCounts = DB::table('meeting_participants')
@@ -864,19 +862,19 @@ final class DailyOperationsReport extends Report
             'action_items' => 'Action Items',
         ], $meetingsList->map(function ($m) use ($organizerNames, $participantCounts, $actionCounts) {
             $mId = (int) $m->id;
-            $timeStr = Support::time($m->starts_at) . ($m->ends_at ? ' – ' . Support::time($m->ends_at) : '');
+            $timeStr = Support::time($m->starts_at).($m->ends_at ? ' – '.Support::time($m->ends_at) : '');
 
             return [
-                'title' => Support::link($m->meeting_number . ' · ' . $m->title, '/meetings/' . $m->id),
+                'title' => Support::link($m->meeting_number.' · '.$m->title, '/meetings/'.$m->id),
                 'organizer' => $organizerNames[(int) $m->organizer_user_id] ?? '—',
                 'date' => Support::date($m->starts_at),
                 'time' => $timeStr,
                 'location' => $m->location ?: 'Online / TBD',
-                'participants' => (int) ($participantCounts[$mId] ?? 0) . ' attendees',
+                'participants' => (int) ($participantCounts[$mId] ?? 0).' attendees',
                 'status' => Support::statusLabel('meeting', $m->status),
-                'action_items' => (int) ($actionCounts[$mId] ?? 0) . ' items',
+                'action_items' => (int) ($actionCounts[$mId] ?? 0).' items',
             ];
-        })->all(), 'Scheduled team alignments, reviews, and client check-ins on ' . $day . '.');
+        })->all(), 'Scheduled team alignments, reviews, and client check-ins on '.$day.'.');
 
         // Department roll-up for meetings
         $unitMeetings = $meetingsList->groupBy('organizational_unit_id');
@@ -918,11 +916,11 @@ final class DailyOperationsReport extends Report
 
         $deliveryRate = $dueCount > 0 ? round(($deliveredCount / $dueCount) * 100, 1) : 0.0;
 
-        $r->card('Commitments due today', $dueCount, 'Sprint commitments due on ' . $day, 'neutral', null, 'Meetings & Weekly Commitments');
+        $r->card('Commitments due today', $dueCount, 'Sprint commitments due on '.$day, 'neutral', null, 'Meetings & Weekly Commitments');
         $r->card('Commitments delivered', $deliveredCount, 'Completed or approved', $deliveredCount > 0 ? 'good' : 'neutral', null, 'Meetings & Weekly Commitments');
         $r->card('Missed commitments', $missedCount, 'Commitments marked missed/failed', $missedCount > 0 ? 'bad' : 'good', null, 'Meetings & Weekly Commitments');
         $r->card('Carried-over commitments', $carriedCount, 'Postponed or rolled over', $carriedCount > 0 ? 'warn' : 'neutral', null, 'Meetings & Weekly Commitments');
-        $r->card('Commitment delivery rate', $dueCount > 0 ? $deliveryRate . '%' : '—', $deliveredCount . ' of ' . $dueCount . ' commitments delivered', $deliveryRate >= 80 ? 'good' : ($deliveryRate < 60 && $dueCount > 0 ? 'warn' : 'neutral'), null, 'Meetings & Weekly Commitments');
+        $r->card('Commitment delivery rate', $dueCount > 0 ? $deliveryRate.'%' : '—', $deliveredCount.' of '.$dueCount.' commitments delivered', $deliveryRate >= 80 ? 'good' : ($deliveryRate < 60 && $dueCount > 0 ? 'warn' : 'neutral'), null, 'Meetings & Weekly Commitments');
 
         // Table 5.G: Weekly Commitments Due Today
         $commitmentsList = (clone $commitmentsQuery)
@@ -959,20 +957,20 @@ final class DailyOperationsReport extends Report
             return [
                 'employee' => $c->assignee_user_id ? ($assigneeNames[(int) $c->assignee_user_id] ?? '—') : 'Unassigned',
                 'department' => $planUnits[(int) $c->organizational_unit_id] ?? '—',
-                'title' => Support::link($c->title, '/weekly-plans/' . $c->plan_id),
+                'title' => Support::link($c->title, '/weekly-plans/'.$c->plan_id),
                 'due' => Support::date($c->due_date),
                 'status' => Support::humanize($c->status),
                 'completed_at' => $c->actual_completed_date ? Support::date($c->actual_completed_date) : '—',
                 'delivery_status' => $deliveryText,
             ];
-        })->all(), 'Weekly commitments and sprint deliverables due for completion on ' . $day . '.');
+        })->all(), 'Weekly commitments and sprint deliverables due for completion on '.$day.'.');
 
         // Collect missed commitments for Attention Required
         foreach ($commitmentsList as $c) {
             if (in_array((string) $c->status, $missedStatuses, true)) {
                 $attentionItems[] = [
                     'type' => 'Missed Commitment',
-                    'reference' => Support::link($c->title, '/weekly-plans/' . $c->plan_id),
+                    'reference' => Support::link($c->title, '/weekly-plans/'.$c->plan_id),
                     'department' => $planUnits[(int) $c->organizational_unit_id] ?? '—',
                     'severity' => 'High',
                     'delay' => 'Commitment Missed',
@@ -995,7 +993,7 @@ final class DailyOperationsReport extends Report
         if ($dueCount > 0) {
             $insights[] = [
                 'observation' => 'Weekly Commitment Fulfillment',
-                'evidence' => $deliveredCount . ' of ' . $dueCount . ' weekly commitment(s) delivered today (Delivery rate: ' . $deliveryRate . '%). ' . $missedCount . ' missed.',
+                'evidence' => $deliveredCount.' of '.$dueCount.' weekly commitment(s) delivered today (Delivery rate: '.$deliveryRate.'%). '.$missedCount.' missed.',
             ];
         }
     }
@@ -1019,9 +1017,9 @@ final class DailyOperationsReport extends Report
         $totalStaff = $q->employees()->where('employee_profiles.employment_status', 'active')->count();
 
         $attRecords = $q->attendance()->where('attendance_records.work_date', $day)->get();
-        $presentCount = $attRecords->filter(fn($a) => $a->status === 'present' || $a->check_in_at !== null)->count();
-        $absentCount = $attRecords->filter(fn($a) => $a->status === 'absent')->count();
-        $lateCount = $attRecords->filter(fn($a) => (int) ($a->late_minutes ?? 0) > 0)->count();
+        $presentCount = $attRecords->filter(fn ($a) => $a->status === 'present' || $a->check_in_at !== null)->count();
+        $absentCount = $attRecords->filter(fn ($a) => $a->status === 'absent')->count();
+        $lateCount = $attRecords->filter(fn ($a) => (int) ($a->late_minutes ?? 0) > 0)->count();
 
         // Approved Leave on this day
         $leaveRows = collect();
@@ -1059,9 +1057,9 @@ final class DailyOperationsReport extends Report
         $r->card('Employees present today', $presentCount, 'Clocked in or marked present', 'good', null, 'Employee & HR Overview');
         $r->card('Employees absent today', $absentCount, 'Unscheduled absences', $absentCount > 0 ? 'warn' : 'good', null, 'Employee & HR Overview');
         $r->card('Late arrivals today', $lateCount, 'Clocked in after shift schedule', $lateCount > 0 ? 'warn' : 'good', null, 'Employee & HR Overview');
-        $r->card('Staff on approved leave', $leaveCount, 'Active approved leaves spanning ' . $day, 'neutral', null, 'Employee & HR Overview');
+        $r->card('Staff on approved leave', $leaveCount, 'Active approved leaves spanning '.$day, 'neutral', null, 'Employee & HR Overview');
         $r->card('Pending attendance corrections', $pendingCorrections, 'Requests awaiting manager review', $pendingCorrections > 0 ? 'warn' : 'good', null, 'Employee & HR Overview');
-        $r->card('Daily attendance rate', $totalStaff > 0 ? $attRate . '%' : '—', $presentCount . ' present of ' . (max(1, $totalStaff - $leaveCount)) . ' scheduled workforce', $attRate >= 90 ? 'good' : ($attRate < 75 ? 'bad' : 'warn'), null, 'Employee & HR Overview');
+        $r->card('Daily attendance rate', $totalStaff > 0 ? $attRate.'%' : '—', $presentCount.' present of '.(max(1, $totalStaff - $leaveCount)).' scheduled workforce', $attRate >= 90 ? 'good' : ($attRate < 75 ? 'bad' : 'warn'), null, 'Employee & HR Overview');
 
         // Charts: Daily Attendance Overview (Donut)
         $r->chart('Daily attendance overview', [
@@ -1080,14 +1078,14 @@ final class DailyOperationsReport extends Report
             'start_date' => 'Start Date',
             'end_date' => 'End Date',
             'status' => 'Status',
-        ], $leaveRows->map(fn($l) => [
-                'employee' => Support::link((string) $l->full_name, '/employees/' . $l->employee_id),
-                'department' => $leaveUnits[(int) $l->organizational_unit_id] ?? '—',
-                'leave_type' => $l->leave_type,
-                'start_date' => Support::date($l->start_date),
-                'end_date' => Support::date($l->end_date),
-                'status' => Support::humanize($l->status),
-            ])->all(), 'Employees with approved leave requests active on ' . $day . '.');
+        ], $leaveRows->map(fn ($l) => [
+            'employee' => Support::link((string) $l->full_name, '/employees/'.$l->employee_id),
+            'department' => $leaveUnits[(int) $l->organizational_unit_id] ?? '—',
+            'leave_type' => $l->leave_type,
+            'start_date' => Support::date($l->start_date),
+            'end_date' => Support::date($l->end_date),
+            'status' => Support::humanize($l->status),
+        ])->all(), 'Employees with approved leave requests active on '.$day.'.');
 
         // Table 5.I: Attendance Today
         $attDetails = $q->attendance()
@@ -1119,25 +1117,25 @@ final class DailyOperationsReport extends Report
             $workingHours = '—';
             if ($a->check_in_at && $a->check_out_at) {
                 $mins = CarbonImmutable::parse($a->check_in_at)->diffInMinutes(CarbonImmutable::parse($a->check_out_at));
-                $workingHours = round($mins / 60, 1) . ' hrs';
+                $workingHours = round($mins / 60, 1).' hrs';
             } elseif ($a->check_in_at) {
                 $workingHours = 'Clocked In';
             }
 
             return [
-                'employee' => Support::link((string) $a->full_name, '/employees/' . $a->employee_id),
+                'employee' => Support::link((string) $a->full_name, '/employees/'.$a->employee_id),
                 'department' => $a->organizational_unit_id ? (Support::unitNames([$a->organizational_unit_id])[(int) $a->organizational_unit_id] ?? '—') : '—',
                 'status' => Support::humanize($a->status),
                 'check_in' => $a->check_in_at ? Support::time($a->check_in_at) : '—',
                 'check_out' => $a->check_out_at ? Support::time($a->check_out_at) : '—',
-                'late_minutes' => (int) ($a->late_minutes ?? 0) > 0 ? (int) $a->late_minutes . ' mins' : '0 mins',
+                'late_minutes' => (int) ($a->late_minutes ?? 0) > 0 ? (int) $a->late_minutes.' mins' : '0 mins',
                 'working_hours' => $workingHours,
             ];
-        })->all(), 'Detailed clock-in, clock-out, tardiness, and logged shifts for ' . $day . '.');
+        })->all(), 'Detailed clock-in, clock-out, tardiness, and logged shifts for '.$day.'.');
 
         // Department metrics for staff
         $unitStaffCounts = $q->employees()->where('employee_profiles.employment_status', 'active')->selectRaw('employee_profiles.organizational_unit_id as uid, count(*) as c')->groupBy('employee_profiles.organizational_unit_id')->pluck('c', 'uid')->all();
-        $unitPresentCounts = $attDetails->filter(fn($a) => $a->status === 'present' || $a->check_in_at !== null)->groupBy('organizational_unit_id');
+        $unitPresentCounts = $attDetails->filter(fn ($a) => $a->status === 'present' || $a->check_in_at !== null)->groupBy('organizational_unit_id');
 
         foreach ($unitStaffCounts as $uid => $cnt) {
             $u = (int) $uid;
@@ -1152,7 +1150,7 @@ final class DailyOperationsReport extends Report
         if ($lateCount > 0) {
             $insights[] = [
                 'observation' => 'Punctuality & Lateness Rate',
-                'evidence' => $lateCount . ' employee(s) arrived late on ' . $day . '. Cumulative late arrivals warrant schedule adjustments.',
+                'evidence' => $lateCount.' employee(s) arrived late on '.$day.'. Cumulative late arrivals warrant schedule adjustments.',
             ];
         }
     }
@@ -1187,7 +1185,7 @@ final class DailyOperationsReport extends Report
         $distinctUsers = $timeEntries->pluck('user_id')->unique()->count();
         $distinctProjects = $timeEntries->pluck('project_id')->filter()->unique()->count();
 
-        $r->card('Total logged hours', $totalHours . ' hrs', 'Recorded for ' . $day, 'neutral', null, 'Timesheet & Capacity Monitoring');
+        $r->card('Total logged hours', $totalHours.' hrs', 'Recorded for '.$day, 'neutral', null, 'Timesheet & Capacity Monitoring');
         $r->card('Staff logging hours', $distinctUsers, 'Employees with timesheet entries', 'neutral', null, 'Timesheet & Capacity Monitoring');
         $r->card('Active projects logged', $distinctProjects, 'Projects with recorded effort', 'neutral', null, 'Timesheet & Capacity Monitoring');
 
@@ -1198,22 +1196,22 @@ final class DailyOperationsReport extends Report
             'hours' => 'Logged Hours',
             'billable' => 'Billable',
             'timesheet_status' => 'Timesheet Status',
-        ], $timeEntries->map(fn($e) => [
-                'employee' => $e->user_name,
-                'project' => $e->project_number ? Support::link($e->project_number . ' · ' . $e->project_name, '/projects/' . $e->project_id) : '—',
-                'task' => $e->task_number ? Support::link($e->task_number . ' · ' . $e->task_title, '/tasks/' . $e->task_id) : '—',
-                'hours' => $e->hours . ' hrs',
-                'billable' => $e->is_billable ? 'Billable' : 'Non-billable',
-                'timesheet_status' => Support::humanize($e->timesheet_status),
-            ])->all(), 'Project and task work hours logged by staff members for ' . $day . '.');
+        ], $timeEntries->map(fn ($e) => [
+            'employee' => $e->user_name,
+            'project' => $e->project_number ? Support::link($e->project_number.' · '.$e->project_name, '/projects/'.$e->project_id) : '—',
+            'task' => $e->task_number ? Support::link($e->task_number.' · '.$e->task_title, '/tasks/'.$e->task_id) : '—',
+            'hours' => $e->hours.' hrs',
+            'billable' => $e->is_billable ? 'Billable' : 'Non-billable',
+            'timesheet_status' => Support::humanize($e->timesheet_status),
+        ])->all(), 'Project and task work hours logged by staff members for '.$day.'.');
     }
 
     private function addDocuments(ReportResult $r, ReportQueries $q, ReportContext $ctx, string $day): void
     {
         $docs = $q->documents()
-            ->where(fn($w) => $w->whereIn('business_documents.status', ['in_review', 'draft', 'pending_approval'])
-                ->orWhere(fn($exp) => $exp->whereNotNull('business_documents.review_due_on')->where('business_documents.review_due_on', '<=', CarbonImmutable::parse($day)->addDays(30)->toDateString()))
-                ->orWhere(fn($exp2) => $exp2->whereNotNull('business_documents.expires_on')->where('business_documents.expires_on', '<=', CarbonImmutable::parse($day)->addDays(30)->toDateString())))
+            ->where(fn ($w) => $w->whereIn('business_documents.status', ['in_review', 'draft', 'pending_approval'])
+                ->orWhere(fn ($exp) => $exp->whereNotNull('business_documents.review_due_on')->where('business_documents.review_due_on', '<=', CarbonImmutable::parse($day)->addDays(30)->toDateString()))
+                ->orWhere(fn ($exp2) => $exp2->whereNotNull('business_documents.expires_on')->where('business_documents.expires_on', '<=', CarbonImmutable::parse($day)->addDays(30)->toDateString())))
             ->select([
                 'business_documents.id',
                 'business_documents.document_number',
@@ -1229,8 +1227,8 @@ final class DailyOperationsReport extends Report
             ->get();
 
         $unitNames = Support::unitNames($docs->pluck('organizational_unit_id'));
-        $pendingApproval = $docs->filter(fn($d) => in_array($d->status, ['in_review', 'pending_approval'], true))->count();
-        $reviewDue = $docs->filter(fn($d) => $d->review_due_on && $d->review_due_on <= CarbonImmutable::parse($day)->addDays(30)->toDateString())->count();
+        $pendingApproval = $docs->filter(fn ($d) => in_array($d->status, ['in_review', 'pending_approval'], true))->count();
+        $reviewDue = $docs->filter(fn ($d) => $d->review_due_on && $d->review_due_on <= CarbonImmutable::parse($day)->addDays(30)->toDateString())->count();
 
         $r->card('Documents pending review', $pendingApproval, 'Policies / SOPs in review', $pendingApproval > 0 ? 'warn' : 'neutral', null, 'Document Compliance & Governance');
         $r->card('Documents review due (<30d)', $reviewDue, 'SOPs expiring or due for review', $reviewDue > 0 ? 'warn' : 'good', null, 'Document Compliance & Governance');
@@ -1243,15 +1241,15 @@ final class DailyOperationsReport extends Report
             'confidentiality' => 'Confidentiality',
             'review_due' => 'Next Review / Expiry',
             'version' => 'Version',
-        ], $docs->map(fn($d) => [
-                'number' => Support::link($d->document_number ?: 'DOC-' . $d->id, '/documents/' . $d->id),
-                'title' => $d->title,
-                'department' => $unitNames[(int) $d->organizational_unit_id] ?? '—',
-                'status' => Support::humanize($d->status),
-                'confidentiality' => Support::humanize($d->confidentiality),
-                'review_due' => Support::date($d->review_due_on ?: $d->expires_on),
-                'version' => 'v' . $d->current_version,
-            ])->all(), 'ISO policies, SOPs, and contracts awaiting approval or due for mandatory periodic review.');
+        ], $docs->map(fn ($d) => [
+            'number' => Support::link($d->document_number ?: 'DOC-'.$d->id, '/documents/'.$d->id),
+            'title' => $d->title,
+            'department' => $unitNames[(int) $d->organizational_unit_id] ?? '—',
+            'status' => Support::humanize($d->status),
+            'confidentiality' => Support::humanize($d->confidentiality),
+            'review_due' => Support::date($d->review_due_on ?: $d->expires_on),
+            'version' => 'v'.$d->current_version,
+        ])->all(), 'ISO policies, SOPs, and contracts awaiting approval or due for mandatory periodic review.');
     }
 
     /**
@@ -1274,7 +1272,7 @@ final class DailyOperationsReport extends Report
 
         foreach ($unitMetrics as $uid => $m) {
             $unit = $units->get((int) $uid);
-            if (!$unit) {
+            if (! $unit) {
                 continue;
             }
 
@@ -1289,13 +1287,13 @@ final class DailyOperationsReport extends Report
             $staff = (int) ($m['total_staff'] ?? 0);
             $present = (int) ($m['present'] ?? 0);
 
-            $compRate = ($due + $done) > 0 ? round(($done / ($due + $done)) * 100, 1) . '%' : ($done > 0 ? '100%' : '—');
+            $compRate = ($due + $done) > 0 ? round(($done / ($due + $done)) * 100, 1).'%' : ($done > 0 ? '100%' : '—');
 
             $deptName = (string) $unit->name;
             $rows[] = [
-                'department' => $canSeeUnits ? Support::link($deptName, '/organizational-units/' . $unit->id) : $deptName,
+                'department' => $canSeeUnits ? Support::link($deptName, '/organizational-units/'.$unit->id) : $deptName,
                 'total_staff' => $staff > 0 ? $staff : '—',
-                'present' => $staff > 0 ? $present . ' (' . round(($present / max(1, $staff)) * 100) . '%)' : '—',
+                'present' => $staff > 0 ? $present.' ('.round(($present / max(1, $staff)) * 100).'%)' : '—',
                 'tasks_due' => $due,
                 'tasks_completed' => $done,
                 'tasks_overdue' => $overdue,
@@ -1362,11 +1360,11 @@ final class DailyOperationsReport extends Report
         $tone = $direction === 'flat'
             ? 'neutral'
             : (($direction === 'up') !== $lowerIsBetter ? 'good' : 'bad');
-        $differenceLabel = ($difference > 0 ? '+' : '') . $difference . ($percentagePoints ? ' pp' : '');
+        $differenceLabel = ($difference > 0 ? '+' : '').$difference.($percentagePoints ? ' pp' : '');
         $percentChange = $previous == 0
             ? null
-            : (($difference > 0 ? '+' : '') . round($difference / abs($previous) * 100, 1) . '%');
-        $previousLabel = $percentagePoints ? round($previous) . '%' : (string) $previous;
+            : (($difference > 0 ? '+' : '').round($difference / abs($previous) * 100, 1).'%');
+        $previousLabel = $percentagePoints ? round($previous).'%' : (string) $previous;
 
         return [
             'previous' => $previousLabel,

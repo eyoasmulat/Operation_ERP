@@ -6,7 +6,6 @@ use App\Authorization\AccessResolver;
 use App\Models\Activity;
 use App\Models\BusinessDocument;
 use App\Models\Campaign;
-use App\Models\ContractedService;
 use App\Models\CrmSchool;
 use App\Models\Customer;
 use App\Models\EmployeeProfile;
@@ -310,6 +309,15 @@ final class ReportQueries
     {
         $query = DB::table('timesheets')
             ->whereIn('timesheets.id', $this->ids(Timesheet::class, 'timesheets.view'));
+
+        if ($this->ctx->projectId !== null) {
+            $query->whereExists(function ($sub) {
+                $sub->selectRaw(1)
+                    ->from('time_entries')
+                    ->whereColumn('time_entries.timesheet_id', 'timesheets.id')
+                    ->where('time_entries.project_id', $this->ctx->projectId);
+            });
+        }
 
         return $this->narrow($query, 'timesheets.organizational_unit_id', null, 'timesheets.user_id');
     }

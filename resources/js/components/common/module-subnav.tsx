@@ -22,6 +22,7 @@ export type ModuleName =
     | 'tickets'
     | 'tasks'
     | 'projects'
+    | 'inventory'
     | 'access'
     | 'system'
     | 'system_settings'
@@ -216,6 +217,16 @@ export function getModuleSubnav(module: ModuleName, can: (permission: string) =>
                 { label: 'Awaiting review', href: '/weekly-plans/review' },
                 { label: 'Week rollup', href: '/weekly-plans/rollup' },
                 { label: 'Commitment statuses', href: '/weekly-plans/commitment-statuses', show: can('weekly_plans.manage_settings') },
+            ];
+        case 'inventory':
+            return [
+                { label: 'Items', href: '/inventory/items', exact: true },
+                { label: 'Categories', href: '/inventory/categories', exact: true },
+                { label: 'Warehouses', href: '/inventory/warehouses', exact: true },
+                { label: 'Material Requests', href: '/inventory/material-requests', exact: true },
+                { label: 'Stock Transfers', href: '/inventory/transfers', exact: true },
+                { label: 'Assignments', href: '/inventory/assignments', exact: true },
+                { label: 'Status Workflows', href: '/inventory/status-workflows', exact: true },
             ];
         default:
             return [];

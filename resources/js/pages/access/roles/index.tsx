@@ -150,6 +150,7 @@ export default function RolesIndex() {
     return (
         <AccessShell
             variant="hero"
+            subnav
             title="Access Roles"
             description="Named roles bundling permissions with a visibility ceiling. Assign them to people, to entire departments, or use them as templates."
             actions={

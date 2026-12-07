@@ -344,10 +344,17 @@ class ProcurementWorkflowTest extends TestCase
         $this->actingAs($user)->get('/procurement/orders/data')->assertOk();
         $this->actingAs($user)->get('/procurement/orders/export?format=csv')->assertOk();
         $this->actingAs($user)->get('/procurement/orders/export?format=xlsx')->assertOk();
-        $this->actingAs($user)->get('/procurement/receipts')->assertOk();
-        $this->actingAs($user)->get('/procurement/receipts/data')->assertOk();
-        $this->actingAs($user)->get('/procurement/receipts/export?format=csv')->assertOk();
-        $this->actingAs($user)->get('/procurement/receipts/export?format=xlsx')->assertOk();
+        $this->actingAs($user)->get('/inventory/receipts')->assertOk();
+        $this->actingAs($user)->get('/inventory/receipts/data')->assertOk();
+        $this->actingAs($user)->get('/inventory/receipts/export?format=csv')->assertOk();
+        $this->actingAs($user)->get('/inventory/receipts/export?format=xlsx')->assertOk();
+        $this->actingAs($user)->get('/procurement/receipts')->assertRedirect('/inventory/receipts');
+
+        $inventoryViewer = $this->userWithPermissions(['inventory.items_view']);
+        $this->actingAs($inventoryViewer)->get('/inventory/receipts')->assertOk();
+
+        $unauthorized = $this->userWithPermissions([]);
+        $this->actingAs($unauthorized)->get('/inventory/receipts')->assertForbidden();
     }
 
     public function test_requisition_lifecycle_dispatches_database_notifications(): void

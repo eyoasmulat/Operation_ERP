@@ -354,6 +354,31 @@ class RoleCatalogSeeder extends Seeder
                 ],
             ],
 
+            'Warehouse Manager' => [
+                'description' => 'Oversees warehouse facilities and approves material requests, stock transfers and item assignments.',
+                'data_scope' => 'all',
+                'permissions' => [
+                    'inventory.categories_view', 'inventory.categories_manage',
+                    'inventory.items_view', 'inventory.items_create', 'inventory.items_edit', 'inventory.items_archive',
+                    'inventory.warehouses_view', 'inventory.warehouses_manage',
+                    'inventory.requests_view', 'inventory.requests_create', 'inventory.requests_approve', 'inventory.requests_issue',
+                    'inventory.transfers_view', 'inventory.transfers_create', 'inventory.transfers_dispatch', 'inventory.transfers_receive',
+                    'inventory.assignments_view', 'inventory.assignments_manage',
+                ],
+            ],
+
+            'Store Keeper' => [
+                'description' => 'Executes daily warehouse operations: material issuance, transfer dispatch and receipt, and assignments.',
+                'data_scope' => 'all',
+                'permissions' => [
+                    'inventory.items_view', 'inventory.items_edit',
+                    'inventory.warehouses_view',
+                    'inventory.requests_view', 'inventory.requests_issue',
+                    'inventory.transfers_view', 'inventory.transfers_create', 'inventory.transfers_dispatch', 'inventory.transfers_receive',
+                    'inventory.assignments_view', 'inventory.assignments_manage',
+                ],
+            ],
+
             'Employee' => [
                 'description' => 'Standard employee access for personal work, attendance, leave requests, collaboration and assigned project activities.',
                 'data_scope' => 'own',
@@ -367,6 +392,7 @@ class RoleCatalogSeeder extends Seeder
                     'weekly_plans.view', 'weekly_plans.submit_commitment', 'weekly_plans.manage_evidence', 'weekly_plans.submit_report',
                     'meetings.view', 'meeting_notes.view', 'meeting_notes.create',
                     'tickets.view', 'tickets.create',
+                    'inventory.requests_view', 'inventory.requests_create',
                     'documents.view', 'documents.download',
                     'chat.view', 'chat.send',
                 ],

@@ -68,6 +68,7 @@ export default function TimesheetShow() {
 
     const [rejecting, setRejecting] = useState(false);
     const [rejectReason, setRejectReason] = useState('');
+    const [projectFilter, setProjectFilter] = useState('');
 
     const entryForm = useForm({
         entry_date: days.find((d) => d.is_today)?.date ?? days[0]?.date ?? '',
@@ -89,6 +90,18 @@ export default function TimesheetShow() {
     const availableTasks = entryForm.data.project_id
         ? tasks.filter((t) => t.project_id === null || String(t.project_id) === entryForm.data.project_id)
         : tasks;
+
+    const entryProjects = Array.from(
+        new Map(
+            entries.filter((e) => e.project).map((e) => [e.project!.id, e.project!])
+        ).values()
+    );
+
+    const filteredEntries = projectFilter
+        ? entries.filter((e) => String(e.project?.id) === projectFilter)
+        : entries;
+
+    const filteredHours = filteredEntries.reduce((sum, e) => sum + Number(e.hours), 0);
 
     function handleLogTime(e: FormEvent) {
         e.preventDefault();
@@ -204,11 +217,10 @@ export default function TimesheetShow() {
                         return (
                             <div
                                 key={d.date}
-                                className={`rounded-xl border p-3 text-center transition ${
-                                    d.is_today
+                                className={`rounded-xl border p-3 text-center transition ${d.is_today
                                         ? 'border-brand-teal bg-teal-50/40 ring-1 ring-brand-teal'
                                         : 'border-slate-200 bg-white'
-                                }`}
+                                    }`}
                             >
                                 <span className="block text-xs font-semibold uppercase text-slate-500">
                                     {d.day_name}
@@ -322,13 +334,68 @@ export default function TimesheetShow() {
                 )}
 
                 {/* Logged Time Entries Table */}
-                <Card title="Logged Entries" description={`All recorded time slices for the week (${entries.length} entries).`}>
+                <Card
+                    title="Logged Entries"
+                    description={`All recorded time slices for the week (${entries.length} entries).`}
+                    actions={
+                        entryProjects.length > 0 ? (
+                            <div className="flex items-center gap-2">
+                                <label htmlFor="filter_project" className="text-xs font-medium text-slate-500">
+                                    Filter:
+                                </label>
+                                <select
+                                    id="filter_project"
+                                    value={projectFilter}
+                                    onChange={(e) => setProjectFilter(e.target.value)}
+                                    className="h-8 rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-700 outline-none focus:border-brand-teal"
+                                >
+                                    <option value="">All Projects ({entries.length})</option>
+                                    {entryProjects.map((p) => (
+                                        <option key={p.id} value={p.id}>
+                                            {p.label}
+                                        </option>
+                                    ))}
+                                </select>
+                                {projectFilter && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setProjectFilter('')}
+                                        className="text-xs font-semibold text-brand-teal hover:underline"
+                                    >
+                                        Reset
+                                    </button>
+                                )}
+                            </div>
+                        ) : undefined
+                    }
+                >
                     {entries.length === 0 ? (
                         <p className="py-6 text-center text-sm text-slate-500">
                             No time entries logged for this week yet.
                         </p>
+                    ) : filteredEntries.length === 0 ? (
+                        <p className="py-6 text-center text-sm text-slate-500">
+                            No time entries found for the selected project.{' '}
+                            <button
+                                type="button"
+                                onClick={() => setProjectFilter('')}
+                                className="text-brand-teal font-semibold hover:underline"
+                            >
+                                Show all entries
+                            </button>
+                        </p>
                     ) : (
                         <div className="overflow-x-auto">
+                            {projectFilter && (
+                                <div className="mb-3 flex items-center justify-between text-xs text-slate-500 bg-teal-50/50 p-2 rounded-lg border border-teal-100">
+                                    <span>
+                                        Showing entries for <strong>{entryProjects.find((p) => String(p.id) === projectFilter)?.label}</strong>
+                                    </span>
+                                    <span className="font-semibold text-teal-900">
+                                        Project total: {filteredHours.toFixed(2)} h
+                                    </span>
+                                </div>
+                            )}
                             <table className="w-full text-left text-sm text-slate-700">
                                 <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase text-slate-500">
                                     <tr>
@@ -344,7 +411,7 @@ export default function TimesheetShow() {
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-slate-100">
-                                    {entries.map((entry) => (
+                                    {filteredEntries.map((entry) => (
                                         <tr key={entry.id} className="hover:bg-slate-50">
                                             <td className="px-4 py-3 font-mono text-xs text-slate-900 whitespace-nowrap">
                                                 {entry.entry_date}

@@ -27,7 +27,7 @@ function escapeHtml(value: string): string {
         .replace(/'/g, '&#039;');
 }
 
-function formatReportCellDisplay(data: unknown, href?: unknown): string {
+function formatReportCellDisplay(data: unknown, href?: unknown, isStatusColumn?: boolean): string {
     if (data === null || data === undefined || data === '') {
         return '<span class="text-muted-foreground/50 font-normal">—</span>';
     }
@@ -80,7 +80,13 @@ function formatReportCellDisplay(data: unknown, href?: unknown): string {
         return hrefAttr ? `<a ${hrefAttr} class="hover:opacity-85 inline-block">${chip}</a>` : chip;
     }
 
-    // 4. Default plain text or linked text
+    // 4. Fallback badge for status/priority/severity/state columns
+    if (isStatusColumn) {
+        const badge = `<span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold bg-slate-500/10 text-slate-700 dark:text-slate-300 border border-slate-500/25 shadow-2xs"><span class="size-1.5 rounded-full bg-slate-400"></span><span>${escapeHtml(raw)}</span></span>`;
+        return hrefAttr ? `<a ${hrefAttr} class="hover:opacity-85 inline-block">${badge}</a>` : badge;
+    }
+
+    // 5. Default plain text or linked text
     if (hrefAttr) {
         return `<a ${hrefAttr} class="font-semibold text-[#0057C6] hover:underline">${escapeHtml(raw)}</a>`;
     }
@@ -280,7 +286,8 @@ export default function YajraTable({
                             }
 
                             const href = row[`_href_${column.data}`];
-                            return formatReportCellDisplay(data, href);
+                            const isStatusColumn = /(^|_)(status|priority|severity|state)($|_)/i.test(column.data) || /status|priority|severity|state/i.test(column.title ?? '');
+                            return formatReportCellDisplay(data, href, isStatusColumn);
                         },
                     }
                     : {}),

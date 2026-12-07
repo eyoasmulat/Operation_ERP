@@ -6,10 +6,7 @@ use App\Reports\Report;
 use App\Reports\ReportContext;
 use App\Reports\ReportResult;
 use App\Reports\Support;
-use Carbon\CarbonImmutable;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 
 final class TicketIssueReport extends Report
 {
@@ -52,7 +49,7 @@ final class TicketIssueReport extends Report
     {
         $q = $this->queries($ctx);
         $today = $ctx->todayDate();
-        $todayTs = $today . ' 23:59:59';
+        $todayTs = $today.' 23:59:59';
         $nowTs = now()->toDateTimeString();
         $closed = Support::ticketClosed();
         $high = Support::highSeverity();
@@ -62,7 +59,7 @@ final class TicketIssueReport extends Report
         $to = $ctx->toDate() ?? $today;
         $hasPeriod = $ctx->hasPeriod();
 
-        $base = fn() => $q->tickets()
+        $base = fn () => $q->tickets()
             ->leftJoin('ticket_types', 'ticket_types.id', '=', 'tickets.ticket_type_id')
             ->leftJoin('ticket_categories', 'ticket_categories.id', '=', 'tickets.ticket_category_id')
             ->leftJoin('projects', 'projects.id', '=', 'tickets.project_id');
@@ -74,7 +71,7 @@ final class TicketIssueReport extends Report
 
                 if ($hasPeriod) {
                     $where->orWhereBetween('tickets.reported_on', [$ctx->fromDate(), $ctx->toDate()])
-                        ->orWhere(fn($w) => $w->whereNotNull('tickets.resolved_at')
+                        ->orWhere(fn ($w) => $w->whereNotNull('tickets.resolved_at')
                             ->where('tickets.resolved_at', '>=', $ctx->fromTs())
                             ->where('tickets.resolved_at', '<=', $ctx->toTs()));
                 } else {
@@ -117,7 +114,7 @@ final class TicketIssueReport extends Report
 
         $capped = $tickets->count() > $cap;
         $tickets = $tickets->take($cap);
-        $ticketIds = $tickets->pluck('id')->map(fn($id) => (int) $id)->all();
+        $ticketIds = $tickets->pluck('id')->map(fn ($id) => (int) $id)->all();
 
         $r = ReportResult::make();
 
@@ -155,7 +152,7 @@ final class TicketIssueReport extends Report
                 'resolution_time' => 'Resolution Time',
             ], [], 'No tickets found matching the selected filters.', false);
 
-            $r->note('Reporting period: ' . $from . ' – ' . $to . '. No service desk tickets recorded.');
+            $r->note('Reporting period: '.$from.' – '.$to.'. No service desk tickets recorded.');
 
             return $r;
         }
@@ -185,7 +182,7 @@ final class TicketIssueReport extends Report
         $units = Support::unitNames($tickets->pluck('organizational_unit_id')->unique()->filter()->values()->all());
 
         // Accumulators for Period Tickets
-        $inPeriod = fn($t) => !$hasPeriod || ($t->reported_on >= $from && $t->reported_on <= $to);
+        $inPeriod = fn ($t) => ! $hasPeriod || ($t->reported_on >= $from && $t->reported_on <= $to);
 
         $reportedCount = 0;
         $resolvedInPeriodCount = 0;
@@ -211,7 +208,7 @@ final class TicketIssueReport extends Report
 
         foreach ($tickets as $t) {
             $tid = (int) $t->id;
-            $isOpen = !in_array($t->status, $closed, true);
+            $isOpen = ! in_array($t->status, $closed, true);
             $isReportedInPeriod = $inPeriod($t);
             $escalationsForTicket = $escalationCountsByTicket[$tid] ?? 0;
 
@@ -259,7 +256,7 @@ final class TicketIssueReport extends Report
 
                 // Near breach determination
                 $isWarning = $t->sla_status === 'warning'
-                    || ($isOpen && $t->resolution_due_at !== null && !$isBreached && $t->resolution_due_at <= date('Y-m-d H:i:s', strtotime('+4 hours')));
+                    || ($isOpen && $t->resolution_due_at !== null && ! $isBreached && $t->resolution_due_at <= date('Y-m-d H:i:s', strtotime('+4 hours')));
                 if ($isWarning) {
                     $nearBreachCount++;
                 }
@@ -267,7 +264,7 @@ final class TicketIssueReport extends Report
                 // Category performance grouping
                 $uid = (int) ($t->organizational_unit_id ?? 0);
                 $catId = (int) ($t->ticket_category_id ?? 0);
-                $groupKey = $uid . '|' . $catId . '|' . $priorityKey;
+                $groupKey = $uid.'|'.$catId.'|'.$priorityKey;
 
                 $categoryGroups[$groupKey] ??= [
                     'unit_id' => $uid,
@@ -315,24 +312,24 @@ final class TicketIssueReport extends Report
                 $age = (int) Support::days($t->reported_on, $today);
                 $resTime = 'Open';
                 if ($t->resolved_at !== null) {
-                    $diffHours = round(abs(strtotime((string) $t->resolved_at) - strtotime((string) $t->reported_on . ' 00:00:00')) / 3600, 1);
-                    $resTime = $diffHours > 24 ? round($diffHours / 24, 1) . 'd' : $diffHours . 'h';
+                    $diffHours = round(abs(strtotime((string) $t->resolved_at) - strtotime((string) $t->reported_on.' 00:00:00')) / 3600, 1);
+                    $resTime = $diffHours > 24 ? round($diffHours / 24, 1).'d' : $diffHours.'h';
                 }
 
-                $projectLink = $t->project_id ? Support::link($t->project_number . ' · ' . $t->project_name, '/projects/' . $t->project_id) : '—';
-                $ownerName = $t->owner_user_id ? ($people[(int) $t->owner_user_id] ?? 'User #' . $t->owner_user_id) : 'Unassigned';
+                $projectLink = $t->project_id ? Support::link($t->project_number.' · '.$t->project_name, '/projects/'.$t->project_id) : '—';
+                $ownerName = $t->owner_user_id ? ($people[(int) $t->owner_user_id] ?? 'User #'.$t->owner_user_id) : 'Unassigned';
 
                 $detailRows[] = [
-                    'number' => Support::link((string) $t->ticket_number, '/tickets/' . $t->id),
+                    'number' => Support::link((string) $t->ticket_number, '/tickets/'.$t->id),
                     'title' => (string) $t->title,
-                    'type_category' => ($t->type_name ?: 'General') . ' · ' . ($t->category_name ?: 'Uncategorized'),
+                    'type_category' => ($t->type_name ?: 'General').' · '.($t->category_name ?: 'Uncategorized'),
                     'project' => $projectLink,
                     'owner' => $ownerName,
                     'status' => Support::statusLabel('ticket', $t->status),
-                    'priority_severity' => Support::humanize($t->priority) . ' / ' . Support::humanize($t->severity),
+                    'priority_severity' => Support::humanize($t->priority).' / '.Support::humanize($t->severity),
                     'reported_on' => Support::date($t->reported_on),
                     'target' => Support::date($t->target_resolution_on ?? $t->resolution_due_at),
-                    'age' => $age . 'd',
+                    'age' => $age.'d',
                     'resolution_time' => $resTime,
                 ];
             }
@@ -340,7 +337,7 @@ final class TicketIssueReport extends Report
             // Resolved in period check
             if ($t->resolved_at !== null) {
                 $resolvedDate = substr((string) $t->resolved_at, 0, 10);
-                if (!$hasPeriod || ($resolvedDate >= $from && $resolvedDate <= $to)) {
+                if (! $hasPeriod || ($resolvedDate >= $from && $resolvedDate <= $to)) {
                     $resolvedInPeriodCount++;
                 }
             }
@@ -364,7 +361,7 @@ final class TicketIssueReport extends Report
                     && ($t->resolved_at !== null ? $t->resolved_at > $t->resolution_due_at : $t->resolution_due_at < $nowTs);
                 $isBreached = (bool) $t->sla_breached || $isResponseBreached || $isResolutionBreached;
                 $isWarning = $t->sla_status === 'warning'
-                    || (!$isBreached && $t->resolution_due_at !== null && $t->resolution_due_at <= date('Y-m-d H:i:s', strtotime('+4 hours')));
+                    || (! $isBreached && $t->resolution_due_at !== null && $t->resolution_due_at <= date('Y-m-d H:i:s', strtotime('+4 hours')));
 
                 if ($isBreached || $isWarning || in_array($t->priority, ['critical', 'urgent'], true)) {
                     $slaBadge = match (true) {
@@ -381,10 +378,10 @@ final class TicketIssueReport extends Report
                     };
 
                     $urgentAttention[] = [
-                        'number' => Support::link((string) $t->ticket_number, '/tickets/' . $t->id),
+                        'number' => Support::link((string) $t->ticket_number, '/tickets/'.$t->id),
                         'title' => (string) $t->title,
                         'category' => (string) ($t->category_name ?: 'General'),
-                        'owner' => $t->owner_user_id ? ($people[(int) $t->owner_user_id] ?? 'User #' . $t->owner_user_id) : 'Unassigned',
+                        'owner' => $t->owner_user_id ? ($people[(int) $t->owner_user_id] ?? 'User #'.$t->owner_user_id) : 'Unassigned',
                         'priority' => Support::humanize($t->priority),
                         'status' => Support::statusLabel('ticket', $t->status),
                         'sla_status' => $slaBadge,
@@ -426,7 +423,7 @@ final class TicketIssueReport extends Report
                     ])
                     ->get();
 
-                $prevTids = $prevTickets->pluck('id')->map(fn($id) => (int) $id)->all();
+                $prevTids = $prevTickets->pluck('id')->map(fn ($id) => (int) $id)->all();
 
                 foreach ($prevTickets as $pt) {
                     $isPtRespOverdue = $pt->first_response_due_at !== null && $pt->first_response_due_at < $nowTs;
@@ -472,7 +469,7 @@ final class TicketIssueReport extends Report
 
         $r->card(
             'First-Response SLA Met',
-            $firstResponsePct !== null ? $firstResponsePct . '%' : '—',
+            $firstResponsePct !== null ? $firstResponsePct.'%' : '—',
             $respApplicable > 0 ? "{$respMet} of {$respApplicable} first responses within SLA" : 'No tickets with response targets',
             $toneResponse,
             $compResponse
@@ -486,7 +483,7 @@ final class TicketIssueReport extends Report
 
         $r->card(
             'Resolution SLA Met',
-            $resolutionPct !== null ? $resolutionPct . '%' : '—',
+            $resolutionPct !== null ? $resolutionPct.'%' : '—',
             $resApplicable > 0 ? "{$resMet} of {$resApplicable} resolutions within SLA" : 'No tickets with resolution targets',
             $toneResolution,
             $compResolution
@@ -519,7 +516,7 @@ final class TicketIssueReport extends Report
 
         $r->card(
             'Average SLA Paused Time',
-            $avgPausedHours > 0 ? $avgPausedHours . 'h' : '0.0h',
+            $avgPausedHours > 0 ? $avgPausedHours.'h' : '0.0h',
             $pausedTicketsCount > 0 ? "Customer pending & vendor hold duration across {$pausedTicketsCount} tickets" : 'No tickets on SLA pause',
             'neutral',
             $compPaused
@@ -555,11 +552,7 @@ final class TicketIssueReport extends Report
                 'key' => (string) $st,
                 'label' => Support::statusLabel('ticket', (string) $st),
                 'value' => (float) $count,
-                'tone' => match ($st) {
-                    'resolved', 'closed' => 'good',
-                    'on_hold' => 'warn',
-                    default => 'neutral',
-                },
+                'tone' => Support::statusTone('ticket', (string) $st),
             ];
         }
         if ($statusPoints !== []) {
@@ -586,7 +579,7 @@ final class TicketIssueReport extends Report
 
         // Chart 5: Open Tickets by Age (Donut Chart)
         $r->chart('Open tickets by age', array_map(
-            fn(string $bucket, int $count) => [
+            fn (string $bucket, int $count) => [
                 'key' => $bucket,
                 'label' => $bucket,
                 'value' => (float) $count,
@@ -601,9 +594,9 @@ final class TicketIssueReport extends Report
         // ==========================================
         $categoryRows = [];
         foreach ($categoryGroups as $grp) {
-            $respRate = $grp['resp_app'] > 0 ? round(($grp['resp_met'] / $grp['resp_app']) * 100) . '%' : '—';
-            $resRate = $grp['res_app'] > 0 ? round(($grp['res_met'] / $grp['res_app']) * 100) . '%' : '—';
-            $avgPause = $grp['paused_count'] > 0 ? round(($grp['paused_secs'] / $grp['paused_count']) / 3600, 1) . 'h' : '0.0h';
+            $respRate = $grp['resp_app'] > 0 ? round(($grp['resp_met'] / $grp['resp_app']) * 100).'%' : '—';
+            $resRate = $grp['res_app'] > 0 ? round(($grp['res_met'] / $grp['res_app']) * 100).'%' : '—';
+            $avgPause = $grp['paused_count'] > 0 ? round(($grp['paused_secs'] / $grp['paused_count']) / 3600, 1).'h' : '0.0h';
 
             $categoryRows[] = [
                 'unit' => $grp['unit_name'],
@@ -618,7 +611,7 @@ final class TicketIssueReport extends Report
                 'avg_pause' => $avgPause,
             ];
         }
-        usort($categoryRows, fn($a, $b) => $b['total'] <=> $a['total'] ?: strcasecmp((string) $a['category'], (string) $b['category']));
+        usort($categoryRows, fn ($a, $b) => $b['total'] <=> $a['total'] ?: strcasecmp((string) $a['category'], (string) $b['category']));
 
         $r->section('Ticket category performance', [
             'unit' => 'Department',
@@ -672,21 +665,21 @@ final class TicketIssueReport extends Report
         // ==========================================
         if ($escalationLogs->isNotEmpty()) {
             $escRows = [];
-            $ticketsById = $tickets->keyBy(fn($t) => (int) $t->id);
+            $ticketsById = $tickets->keyBy(fn ($t) => (int) $t->id);
             foreach ($escalationLogs as $log) {
                 $t = $ticketsById->get((int) $log->ticket_id);
-                if (!$t) {
+                if (! $t) {
                     continue;
                 }
                 $notified = is_array($log->notified_user_ids) ? count($log->notified_user_ids) : (is_string($log->notified_user_ids) ? count(json_decode($log->notified_user_ids, true) ?? []) : 0);
 
                 $escRows[] = [
-                    'ticket' => Support::link((string) $t->ticket_number, '/tickets/' . $t->id),
+                    'ticket' => Support::link((string) $t->ticket_number, '/tickets/'.$t->id),
                     'rule' => (string) ($log->rule_name ?: 'System SLA Escalation Rule'),
                     'triggered_at' => substr((string) $log->triggered_at, 0, 16),
-                    'owner' => $t->owner_user_id ? ($people[(int) $t->owner_user_id] ?? 'User #' . $t->owner_user_id) : 'Unassigned',
+                    'owner' => $t->owner_user_id ? ($people[(int) $t->owner_user_id] ?? 'User #'.$t->owner_user_id) : 'Unassigned',
                     'priority' => Support::humanize($t->priority),
-                    'notified' => $notified . ' recipient(s)',
+                    'notified' => $notified.' recipient(s)',
                 ];
             }
 
@@ -701,9 +694,9 @@ final class TicketIssueReport extends Report
         }
 
         if ($capped) {
-            $r->note('More than ' . number_format($cap) . ' tickets matched; figures cover the first ' . number_format($cap) . '. Narrow the period or filters.');
+            $r->note('More than '.number_format($cap).' tickets matched; figures cover the first '.number_format($cap).'. Narrow the period or filters.');
         } else {
-            $r->note('Reporting period: ' . $from . ' – ' . $to . '. Figures evaluate tickets reported, resolved, or open in this period. Open ticket backlog and age reflect active records as of today (' . $today . ').');
+            $r->note('Reporting period: '.$from.' – '.$to.'. Figures evaluate tickets reported, resolved, or open in this period. Open ticket backlog and age reflect active records as of today ('.$today.').');
         }
 
         return $r;
@@ -724,11 +717,11 @@ final class TicketIssueReport extends Report
         $tone = $direction === 'flat'
             ? 'neutral'
             : (($direction === 'up') !== $lowerIsBetter ? 'good' : 'bad');
-        $differenceLabel = ($difference > 0 ? '+' : '') . $difference . ($percentagePoints ? ' pp' : '');
+        $differenceLabel = ($difference > 0 ? '+' : '').$difference.($percentagePoints ? ' pp' : '');
         $percentChange = $previous == 0
             ? null
-            : (($difference > 0 ? '+' : '') . round($difference / abs($previous) * 100, 1) . '%');
-        $previousLabel = $percentagePoints ? round($previous) . '%' : $previous;
+            : (($difference > 0 ? '+' : '').round($difference / abs($previous) * 100, 1).'%');
+        $previousLabel = $percentagePoints ? round($previous).'%' : $previous;
 
         return [
             'previous' => $previousLabel,

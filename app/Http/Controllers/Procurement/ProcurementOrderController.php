@@ -19,6 +19,7 @@ use App\Services\Finance\FinanceTableExportService;
 use App\Services\Procurement\ProcurementOrderService;
 use App\Support\DataTableHtml;
 use App\Support\EthiopianCalendar;
+use App\Support\InventoryCatalog;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -174,7 +175,7 @@ class ProcurementOrderController extends Controller
 
     public function edit(ProcurementOrder $order): Response
     {
-        $order->load('items');
+        $order->load('items.inventoryItem:id,code,name,unit');
 
         return Inertia::render('procurement/orders/form', [
             'order' => [
@@ -190,6 +191,7 @@ class ProcurementOrderController extends Controller
                 'terms' => $order->terms ?? '',
                 'notes' => $order->notes ?? '',
                 'items' => $order->items->map(fn (ProcurementOrderItem $item): array => [
+                    'inventory_item_id' => $item->inventory_item_id,
                     'description' => $item->description,
                     'quantity_ordered' => (float) $item->quantity_ordered,
                     'unit_of_measure' => $item->unit_of_measure ?? '',
@@ -223,6 +225,7 @@ class ProcurementOrderController extends Controller
             'creator:id,name',
             'items.taxRate:id,code,name,rate',
             'items.account:id,code,name',
+            'items.inventoryItem:id,code,name,unit',
             'receipts.receiver:id,name',
             'receipts.items.orderItem:id,description,unit_of_measure',
         ]);
@@ -283,6 +286,9 @@ class ProcurementOrderController extends Controller
                 ] : null,
                 'items' => $order->items->map(fn (ProcurementOrderItem $item): array => [
                     'id' => $item->id,
+                    'inventory_item_id' => $item->inventory_item_id,
+                    'inventory_item_code' => $item->inventoryItem?->code,
+                    'inventory_item_name' => $item->inventoryItem?->name,
                     'description' => $item->description,
                     'quantity_ordered' => (float) $item->quantity_ordered,
                     'quantity_received' => (float) $item->quantity_received,
@@ -407,6 +413,7 @@ class ProcurementOrderController extends Controller
                 ->get(['id', 'code', 'name'])
                 ->map(fn (FinanceAccount $a): array => ['id' => $a->id, 'label' => "{$a->code} — {$a->name}"])
                 ->all(),
+            'inventory_items' => InventoryCatalog::options(),
         ];
     }
 }

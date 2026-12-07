@@ -33,7 +33,7 @@ class ReportPresentationTest extends TestCase
         $this->assertSame('Bo', $payload['charts'][1]['points'][0]['label']);
         $this->assertSame(10.0, $payload['charts'][1]['points'][0]['value']);
 
-        $this->app->instance('request', Request::create('/reports/demo/data?'.$this->tableQuery([
+        $this->app->instance('request', Request::create('/reports/demo/data?' . $this->tableQuery([
             ['name', true, true],
             ['total', true, true],
         ], 'Ada'), 'GET'));
@@ -46,7 +46,7 @@ class ReportPresentationTest extends TestCase
         $this->assertSame('/employees/1', $filtered['data'][0]['_href_name']);
         $this->assertSame('2', $filtered['data'][0]['total']);
 
-        $this->app->instance('request', Request::create('/reports/demo/data?'.$this->tableQuery([
+        $this->app->instance('request', Request::create('/reports/demo/data?' . $this->tableQuery([
             ['name', true, true],
             ['total', true, true],
         ], '', 1, 'desc'), 'GET'));
@@ -104,6 +104,51 @@ class ReportPresentationTest extends TestCase
         $this->assertStringContainsString('Percentage change: +9%', $csv);
     }
 
+    public function test_filter_section_rows_filters_matching_records(): void
+    {
+        $result = ReportResult::make()->section('Team', ['name' => 'Name', 'role' => 'Role'], [
+            ['name' => 'Alice Johnson', 'role' => 'Engineer'],
+            ['name' => 'Bob Smith', 'role' => 'Designer'],
+            ['name' => 'Charlie Brown', 'role' => 'Product Manager'],
+        ]);
+
+        $this->assertCount(3, $result->sections[0]['rows']);
+
+        $result->filterSectionRows(0, 'alice');
+        $this->assertCount(1, $result->sections[0]['rows']);
+        $this->assertSame('Alice Johnson', $result->sections[0]['rows'][0]['name']);
+
+        $result->filterSectionRows(0, 'nonexistent');
+        $this->assertCount(0, $result->sections[0]['rows']);
+        $this->assertTrue($result->sections[0]['empty']);
+    }
+
+    public function test_write_xlsx_creates_valid_spreadsheet_archive(): void
+    {
+        $result = ReportResult::make()
+            ->card('Active Projects', 12)
+            ->section('Projects', ['code' => 'Code', 'name' => 'Project Name'], [
+                ['code' => 'PRJ-001', 'name' => 'Alpha'],
+                ['code' => 'PRJ-002', 'name' => 'Beta'],
+            ]);
+
+        $tempFile = tempnam(sys_get_temp_dir(), 'test_xlsx_');
+        $result->writeXlsx($tempFile, 0, ['title' => 'Project Status']);
+
+        $this->assertFileExists($tempFile);
+
+        $zip = new \ZipArchive();
+        $this->assertTrue($zip->open($tempFile));
+        $this->assertNotFalse($zip->locateName('xl/worksheets/sheet1.xml'));
+        $this->assertNotFalse($zip->locateName('xl/workbook.xml'));
+        $sheetXml = $zip->getFromName('xl/worksheets/sheet1.xml');
+        $this->assertStringContainsString('PRJ-001', $sheetXml);
+        $this->assertStringContainsString('Alpha', $sheetXml);
+        $zip->close();
+
+        @unlink($tempFile);
+    }
+
     /**
      * @param  list<array{0: string, 1?: bool, 2?: bool}>  $columns
      */
@@ -113,7 +158,7 @@ class ReportPresentationTest extends TestCase
             'draw' => 1,
             'start' => 0,
             'length' => 15,
-            'columns' => array_map(fn (array $column) => [
+            'columns' => array_map(fn(array $column) => [
                 'data' => $column[0],
                 'name' => $column[0],
                 'searchable' => ($column[1] ?? true) ? 'true' : 'false',

@@ -1,5 +1,14 @@
 export type MetricTone = 'neutral' | 'primary' | 'success' | 'warning' | 'danger';
 
+/** Records created in each of the last N seven-day buckets, oldest first. */
+export type MetricTrend = {
+    points: number[];
+    labels: string[];
+    change: number | null;
+    window: number;
+    period: string;
+};
+
 export type DashboardMetric = {
     key: string;
     label: string;
@@ -8,6 +17,7 @@ export type DashboardMetric = {
     hint: string | null;
     value: number;
     href: string;
+    trend?: MetricTrend;
 };
 
 export type TaskRow = {
@@ -37,6 +47,29 @@ export type DashboardPanels = {
     'panel.chart_tasks'?: ChartPoint[];
     'panel.chart_tickets'?: ChartPoint[];
     'panel.chart_weekly'?: ChartPoint[];
+    'panel.inventory_by_category'?: ChartPoint[];
+    'panel.inventory_by_warehouse'?: ChartPoint[];
+    'panel.inventory_by_status'?: ChartPoint[];
+    'panel.procurement_by_status'?: ChartPoint[];
+    'panel.procurement_orders_by_status'?: ChartPoint[];
+    'panel.stock_health'?: {
+        total: number;
+        points: { key: string; label: string; value: number; color: string }[];
+    };
+    'panel.stock_movement'?: {
+        days: { date: string; in: number; out: number }[];
+    };
+    'panel.procurement_pipeline'?: {
+        stages: { key: string; label: string; count: number; color: string }[];
+        requisition_cost: string;
+    };
+    'panel.procurement_this_month'?: {
+        days: { date: string; orders: number; value: number }[];
+        month_total: string;
+        month_orders: number;
+        title?: string;
+        period_label?: string;
+    };
     'panel.crm_recent_leads'?: { href: string; items: { id: number; name: string; company: string; status: string; tone: MetricTone; href: string }[] };
     'panel.crm_followups'?: { href: string; items: { id: number; title: string; due_at: string | null; overdue: boolean; tone: MetricTone; href: string }[] };
     'panel.hr_pending_leaves'?: { href: string; items: { id: number; employee: string; type: string; dates: string; tone: MetricTone; href: string }[] };

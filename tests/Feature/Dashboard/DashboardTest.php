@@ -3,10 +3,20 @@
 namespace Tests\Feature\Dashboard;
 
 use App\Authorization\DataScope;
+use App\Enums\MovementType;
+use App\Enums\Procurement\PurchaseOrderStatus;
+use App\Enums\Procurement\RequisitionStatus;
 use App\Models\DashboardLayout;
+use App\Models\FinanceVendor;
+use App\Models\InventoryCategory;
+use App\Models\InventoryItem;
+use App\Models\InventoryStockMovement;
+use App\Models\InventoryWarehouse;
 use App\Models\Lead;
-use App\Models\OrganizationalUnit;
 use App\Models\Opportunity;
+use App\Models\OrganizationalUnit;
+use App\Models\ProcurementOrder;
+use App\Models\ProcurementRequisition;
 use App\Models\Project;
 use App\Models\Task;
 use App\Models\Ticket;
@@ -41,6 +51,18 @@ class DashboardTest extends TestCase
     private function dashboardOf(User $user, string $query = ''): array
     {
         return $this->actingAs($user)->get('/dashboard'.$query)->assertOk()->viewData('page')['props']['dashboard'];
+    }
+
+    /** @param  list<string>  $widgets */
+    private function useWidgets(User $user, array $widgets): void
+    {
+        DashboardLayout::query()->create([
+            'owner_type' => DashboardLayout::USER,
+            'user_id' => $user->getKey(),
+            'widgets' => $widgets,
+            'preferences' => [],
+            'updated_by' => $user->getKey(),
+        ]);
     }
 
     public function test_a_user_without_module_permissions_gets_an_empty_but_working_dashboard(): void
@@ -187,6 +209,243 @@ class DashboardTest extends TestCase
         $this->assertStringContainsString('created_to=2025-01-10', $metric['href']);
         $this->assertSame('2025-01-10', $page['filters']['created_from']);
         $this->assertSame('2025-01-10', $page['filters']['created_to']);
+    }
+
+    public function test_featured_cards_include_a_weekly_creation_trend_and_previous_week_change(): void
+    {
+        $this->travelTo('2026-12-04 12:00:00');
+        $admin = $this->userWithPermissions(['tasks.view'], DataScope::All);
+
+        $this->task()->forceFill(['created_at' => '2026-10-12 09:00:00'])->save();
+        $this->task()->forceFill(['created_at' => '2026-11-23 09:00:00'])->save();
+        $this->task()->forceFill(['created_at' => '2026-11-23 15:00:00'])->save();
+        $this->task()->forceFill(['created_at' => '2026-11-30 09:00:00'])->save();
+        $this->task()->forceFill(['created_at' => '2026-12-01 09:00:00'])->save();
+        $this->task()->forceFill(['created_at' => '2026-11-30 10:00:00'])->save();
+        $this->task()->forceFill(['created_at' => '2026-12-02 10:00:00'])->save();
+        $this->task()->forceFill(['created_at' => '2026-09-15 10:00:00'])->save();
+
+        $metric = collect($this->dashboardOf($admin)['metrics'])->firstWhere('key', 'tasks.active');
+
+        $this->assertSame(8, $metric['value']);
+        $this->assertSame(8, $metric['trend']['window']);
+        $this->assertSame('week', $metric['trend']['period']);
+        $this->assertCount(8, $metric['trend']['labels']);
+        $this->assertSame([1, 0, 0, 0, 0, 0, 2, 4], $metric['trend']['points']);
+        $this->assertSame(100.0, $metric['trend']['change']);
+    }
+
+    public function test_card_trends_follow_the_viewers_data_scope(): void
+    {
+        $this->travelTo('2026-12-04 12:00:00');
+        $viewer = $this->userWithPermissions(['tasks.view'], DataScope::Own);
+        $other = User::factory()->create();
+
+        $this->task(['assignee_user_id' => $viewer->id])->forceFill(['created_at' => '2026-11-30 09:00:00'])->save();
+        $this->task(['assignee_user_id' => $other->id])->forceFill(['created_at' => '2026-11-30 10:00:00'])->save();
+        $this->task(['assignee_user_id' => $other->id])->forceFill(['created_at' => '2026-12-01 10:00:00'])->save();
+
+        $metric = collect($this->dashboardOf($viewer)['metrics'])->firstWhere('key', 'tasks.active');
+
+        $this->assertSame(1, $metric['value']);
+        $this->assertSame(1, array_sum($metric['trend']['points']));
+    }
+
+    public function test_card_trends_respect_the_created_date_filter(): void
+    {
+        $this->travelTo('2026-12-04 12:00:00');
+        $admin = $this->userWithPermissions(['tasks.view'], DataScope::All);
+
+        $inside = $this->task();
+        $lastWeek = $this->task();
+        $monthOld = $this->task();
+        $inside->forceFill(['created_at' => '2026-12-02 10:00:00'])->save();
+        $lastWeek->forceFill(['created_at' => '2026-11-30 10:00:00'])->save();
+        $monthOld->forceFill(['created_at' => '2026-10-15 10:00:00'])->save();
+
+        $metric = collect($this->dashboardOf($admin, '?created_from=2026-12-01&created_to=2026-12-04')['metrics'])->firstWhere('key', 'tasks.active');
+
+        $this->assertSame(1, $metric['value']);
+        $this->assertSame([0, 0, 0, 0, 0, 0, 0, 1], $metric['trend']['points']);
+        $this->assertNull($metric['trend']['change']);
+    }
+
+    public function test_only_featured_cards_carry_a_trend(): void
+    {
+        config(['dashboard.featured_metric_count' => 1]);
+        $admin = $this->userWithPermissions(['tasks.view'], DataScope::All);
+
+        $metrics = $this->dashboardOf($admin)['metrics'];
+
+        $this->assertArrayHasKey('trend', $metrics[0]);
+        $this->assertNull($metrics[0]['trend']['change']);
+        $this->assertSame([0, 0, 0, 0, 0, 0, 0, 0], $metrics[0]['trend']['points']);
+        $this->assertArrayNotHasKey('trend', $metrics[1]);
+    }
+
+    public function test_procurement_panels_follow_the_created_date_filter(): void
+    {
+        $this->travelTo('2026-12-04 12:00:00');
+        $user = $this->userWithPermissions([
+            'procurement_requisitions.view',
+            'procurement_orders.view',
+        ], DataScope::All);
+        $this->useWidgets($user, [
+            'panel.procurement_by_status',
+            'panel.procurement_orders_by_status',
+            'panel.procurement_pipeline',
+            'panel.procurement_this_month',
+        ]);
+
+        $oldRequisition = ProcurementRequisition::query()->create([
+            'requisition_number' => 'PR-OLD-001',
+            'title' => 'Old requisition',
+            'requested_by_user_id' => $user->getKey(),
+            'currency' => 'ETB',
+            'estimated_total' => 1000,
+            'status' => RequisitionStatus::Approved,
+        ]);
+        $oldRequisition->forceFill(['created_at' => '2026-11-10 09:00:00'])->save();
+
+        $recentRequisition = ProcurementRequisition::query()->create([
+            'requisition_number' => 'PR-NEW-001',
+            'title' => 'Recent requisition',
+            'requested_by_user_id' => $user->getKey(),
+            'currency' => 'ETB',
+            'estimated_total' => 250,
+            'status' => RequisitionStatus::Approved,
+        ]);
+        $recentRequisition->forceFill(['created_at' => '2026-12-02 09:00:00'])->save();
+
+        $vendor = FinanceVendor::query()->create([
+            'vendor_number' => 'VND-DASH-001',
+            'name' => 'Dashboard Vendor',
+            'currency' => 'ETB',
+            'payment_terms_days' => 30,
+            'is_active' => true,
+        ]);
+
+        $oldOrder = ProcurementOrder::query()->create([
+            'po_number' => 'PO-OLD-001',
+            'vendor_id' => $vendor->getKey(),
+            'order_date' => '2026-11-10',
+            'currency' => 'ETB',
+            'total' => 800,
+            'status' => PurchaseOrderStatus::Issued,
+            'created_by' => $user->getKey(),
+        ]);
+        $oldOrder->forceFill(['created_at' => '2026-11-10 09:00:00'])->save();
+
+        $recentOrder = ProcurementOrder::query()->create([
+            'po_number' => 'PO-NEW-001',
+            'vendor_id' => $vendor->getKey(),
+            'order_date' => '2026-12-02',
+            'currency' => 'ETB',
+            'total' => 400,
+            'status' => PurchaseOrderStatus::Issued,
+            'created_by' => $user->getKey(),
+        ]);
+        $recentOrder->forceFill(['created_at' => '2026-12-02 09:00:00'])->save();
+
+        $unfiltered = $this->dashboardOf($user)['panels'];
+        $filtered = $this->dashboardOf($user, '?created_from=2026-12-01&created_to=2026-12-04')['panels'];
+
+        $this->assertSame(2, collect($unfiltered['panel.procurement_by_status'])->firstWhere('key', RequisitionStatus::Approved->value)['value']);
+        $this->assertSame(1, collect($filtered['panel.procurement_by_status'])->firstWhere('key', RequisitionStatus::Approved->value)['value']);
+
+        $this->assertSame(2, collect($unfiltered['panel.procurement_orders_by_status'])->firstWhere('key', PurchaseOrderStatus::Issued->value)['value']);
+        $this->assertSame(1, collect($filtered['panel.procurement_orders_by_status'])->firstWhere('key', PurchaseOrderStatus::Issued->value)['value']);
+
+        $this->assertSame(2, collect($unfiltered['panel.procurement_pipeline']['stages'])->sum('count'));
+        $this->assertSame(1, collect($filtered['panel.procurement_pipeline']['stages'])->sum('count'));
+        $this->assertSame('250.00', $filtered['panel.procurement_pipeline']['requisition_cost']);
+
+        // The procurement orders chart defaults to the current month but follows an explicit range.
+        $this->assertSame('This month procurement', $unfiltered['panel.procurement_this_month']['title']);
+        $this->assertSame('400.00', $unfiltered['panel.procurement_this_month']['month_total']);
+        $this->assertCount(31, $unfiltered['panel.procurement_this_month']['days']);
+
+        $november = $this->dashboardOf($user, '?created_from=2026-11-01&created_to=2026-11-30')['panels']['panel.procurement_this_month'];
+        $this->assertSame('Procurement orders by day', $november['title']);
+        $this->assertSame('Selected period', $november['period_label']);
+        $this->assertSame('800.00', $november['month_total']);
+        $this->assertSame(1, $november['month_orders']);
+        $this->assertCount(30, $november['days']);
+    }
+
+    public function test_inventory_panels_and_stock_movement_follow_the_created_date_filter(): void
+    {
+        $this->travelTo('2026-12-04 12:00:00');
+        $user = $this->userWithPermissions(['inventory.items_view'], DataScope::All);
+        $this->useWidgets($user, [
+            'panel.inventory_by_category',
+            'panel.inventory_by_status',
+            'panel.stock_health',
+            'panel.stock_movement',
+        ]);
+
+        $category = InventoryCategory::query()->create([
+            'name' => 'Office supplies',
+            'code' => 'OFFC',
+            'track_individually' => false,
+        ]);
+        $warehouse = InventoryWarehouse::query()->create([
+            'code' => 'WH1',
+            'name' => 'Main warehouse',
+            'location' => 'Head office',
+        ]);
+
+        $oldItem = InventoryItem::query()->create([
+            'name' => 'Old paper',
+            'category_id' => $category->getKey(),
+            'warehouse_id' => $warehouse->getKey(),
+            'unit' => 'ream',
+            'quantity' => 5,
+        ]);
+        $oldItem->forceFill(['created_at' => '2026-11-10 09:00:00'])->save();
+
+        $recentItem = InventoryItem::query()->create([
+            'name' => 'Recent paper',
+            'category_id' => $category->getKey(),
+            'warehouse_id' => $warehouse->getKey(),
+            'unit' => 'ream',
+            'quantity' => 2,
+        ]);
+        $recentItem->forceFill(['created_at' => '2026-12-02 09:00:00'])->save();
+
+        InventoryStockMovement::query()->create([
+            'movement_no' => 'MV-OLD-001',
+            'item_id' => $oldItem->getKey(),
+            'warehouse_id' => $warehouse->getKey(),
+            'type' => MovementType::Receipt,
+            'quantity' => 5,
+            'balance_after' => 5,
+            'moved_at' => '2026-11-10 09:00:00',
+        ]);
+        InventoryStockMovement::query()->create([
+            'movement_no' => 'MV-NEW-001',
+            'item_id' => $recentItem->getKey(),
+            'warehouse_id' => $warehouse->getKey(),
+            'type' => MovementType::Receipt,
+            'quantity' => 2,
+            'balance_after' => 2,
+            'moved_at' => '2026-12-02 09:00:00',
+        ]);
+
+        $unfiltered = $this->dashboardOf($user)['panels'];
+        $filtered = $this->dashboardOf($user, '?created_from=2026-12-01&created_to=2026-12-04')['panels'];
+
+        $this->assertSame(7, collect($unfiltered['panel.inventory_by_category'])->firstWhere('key', 'category_'.$category->getKey())['value']);
+        $this->assertSame(2, collect($filtered['panel.inventory_by_category'])->firstWhere('key', 'category_'.$category->getKey())['value']);
+
+        $this->assertSame(2, collect($unfiltered['panel.inventory_by_status'])->firstWhere('key', 'available')['value']);
+        $this->assertSame(1, collect($filtered['panel.inventory_by_status'])->firstWhere('key', 'available')['value']);
+
+        $this->assertSame(2, $unfiltered['panel.stock_health']['total']);
+        $this->assertSame(1, $filtered['panel.stock_health']['total']);
+
+        $this->assertCount(4, $filtered['panel.stock_movement']['days']);
+        $this->assertSame(2.0, array_sum(array_column($filtered['panel.stock_movement']['days'], 'in')));
     }
 
     public function test_created_date_range_rejects_an_end_date_before_the_start_date(): void

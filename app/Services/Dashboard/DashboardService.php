@@ -5,17 +5,23 @@ namespace App\Services\Dashboard;
 use App\Authorization\AccessResolver;
 use App\Enums\ActivityStatus;
 use App\Enums\ActivityType;
+use App\Enums\Procurement\RequisitionStatus;
 use App\Models\Activity;
+use App\Models\InventoryItem;
 use App\Models\Lead;
 use App\Models\LeaveRequest;
 use App\Models\OrganizationalUnit;
+use App\Models\ProcurementOrder;
+use App\Models\ProcurementRequisition;
 use App\Models\Task;
 use App\Models\TaskStatusHistory;
 use App\Models\TicketStatusHistory;
 use App\Models\User;
 use App\Services\StatusTransitions;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 
 final class DashboardService
 {
@@ -33,6 +39,15 @@ final class DashboardService
         'panel.crm_recent_leads' => ['Recent CRM leads', ['crm_leads.view']],
         'panel.crm_followups' => ['Upcoming CRM follow-ups', ['crm_activities.view']],
         'panel.hr_pending_leaves' => ['Pending leave requests', ['leave.view']],
+        'panel.inventory_by_category' => ['Inventory: Stock by category', ['inventory.items_view']],
+        'panel.inventory_by_warehouse' => ['Inventory: Items by warehouse', ['inventory.items_view']],
+        'panel.inventory_by_status' => ['Inventory: Items by status', ['inventory.items_view']],
+        'panel.procurement_by_status' => ['Procurement: Requisitions by status', ['procurement_requisitions.view']],
+        'panel.procurement_orders_by_status' => ['Procurement: Orders by status', ['procurement_orders.view']],
+        'panel.stock_health' => ['Stock health', ['inventory.items_view']],
+        'panel.stock_movement' => ['Stock movement', ['inventory.items_view']],
+        'panel.procurement_pipeline' => ['Procurement pipeline', ['procurement_requisitions.view', 'procurement_orders.view']],
+        'panel.procurement_this_month' => ['This month procurement', ['procurement_orders.view']],
     ];
 
     public function __construct(
@@ -99,6 +114,7 @@ final class DashboardService
     {
         $metrics = [];
         $panels = [];
+        $featuredCount = max(0, (int) config('dashboard.featured_metric_count', 5));
 
         foreach ($widgetKeys as $key) {
             if (isset(self::PANELS[$key])) {
@@ -110,7 +126,7 @@ final class DashboardService
             $metric = $this->metrics->get($key);
 
             if ($metric !== null) {
-                $metrics[] = [
+                $payload = [
                     'key' => $metric->key,
                     'label' => $metric->label,
                     'group' => $metric->group,
@@ -119,10 +135,83 @@ final class DashboardService
                     'value' => $metric->count($c),
                     'href' => $metric->href($c),
                 ];
+
+                if (count($metrics) < $featuredCount) {
+                    $payload['trend'] = $this->metricTrend($metric, $c);
+                }
+
+                $metrics[] = $payload;
             }
         }
 
         return ['metrics' => $metrics, 'panels' => $panels, 'generated_at' => now()->toIso8601String()];
+    }
+
+    /**
+     * Records created per week for the recent window, scoped by the same
+     * permission, mine/unit, and date filters as the metric itself.
+     *
+     * @return array{points: list<int>, labels: list<string>, change: float|null, window: int, period: string}
+     */
+    private function metricTrend(Metric $metric, DashboardContext $c): array
+    {
+        $weeks = max(2, (int) config('dashboard.trend_weeks', 8));
+        $endDay = $c->createdTo !== null ? CarbonImmutable::parse($c->createdTo) : $c->today;
+        $windowEnd = $endDay->endOfDay();
+        $windowStart = $endDay->startOfDay()->subDays(($weeks * 7) - 1);
+
+        $queryLower = $windowStart;
+        $queryUpper = $windowEnd;
+
+        if ($c->createdFrom !== null) {
+            $from = CarbonImmutable::parse($c->createdFrom)->startOfDay();
+
+            if ($from->greaterThan($queryLower)) {
+                $queryLower = $from;
+            }
+        }
+
+        $query = $metric->scopedBuilder($c);
+        $createdAt = $query->getModel()->qualifyColumn('created_at');
+        $wrapped = $query->getGrammar()->wrap($createdAt);
+
+        $rows = $query
+            ->reorder()
+            ->where($createdAt, '>=', $queryLower)
+            ->where($createdAt, '<=', $queryUpper)
+            ->selectRaw("DATE({$wrapped}) as bucket_day, COUNT(*) as aggregate")
+            ->groupByRaw("DATE({$wrapped})")
+            ->pluck('aggregate', 'bucket_day');
+
+        $points = [];
+        $labels = [];
+
+        for ($i = 0; $i < $weeks; $i++) {
+            $bucketStart = $windowStart->addDays($i * 7);
+            $bucketEnd = $bucketStart->addDays(6)->endOfDay();
+            $total = 0;
+
+            for ($day = $bucketStart; $day->lessThanOrEqualTo($bucketEnd); $day = $day->addDay()) {
+                $total += (int) ($rows[$day->toDateString()] ?? 0);
+            }
+
+            $points[] = $total;
+            $labels[] = $bucketStart->format('M j');
+        }
+
+        $previous = $points[$weeks - 2] ?? 0;
+        $current = $points[$weeks - 1] ?? 0;
+        $change = $previous > 0
+            ? round((($current - $previous) / $previous) * 100, 1)
+            : null;
+
+        return [
+            'points' => $points,
+            'labels' => $labels,
+            'change' => $change,
+            'window' => $weeks,
+            'period' => 'week',
+        ];
     }
 
     private function panel(string $key, DashboardContext $c): mixed
@@ -140,6 +229,15 @@ final class DashboardService
             'panel.crm_recent_leads' => $this->crmRecentLeads($c),
             'panel.crm_followups' => $this->crmFollowups($c),
             'panel.hr_pending_leaves' => $this->hrPendingLeaves($c),
+            'panel.inventory_by_category' => $this->inventoryByCategory($c),
+            'panel.inventory_by_warehouse' => $this->inventoryByWarehouse($c),
+            'panel.inventory_by_status' => $this->inventoryByStatus($c),
+            'panel.procurement_by_status' => $this->procurementRequisitionsByStatus($c),
+            'panel.procurement_orders_by_status' => $this->procurementOrdersByStatus($c),
+            'panel.stock_health' => $this->stockHealth($c),
+            'panel.stock_movement' => $this->stockMovement($c),
+            'panel.procurement_pipeline' => $this->procurementPipeline($c),
+            'panel.procurement_this_month' => $this->procurementThisMonth($c),
         };
     }
 
@@ -189,7 +287,7 @@ final class DashboardService
                 'priority' => (string) $t->priority,
                 'status' => $labels[$t->status] ?? (string) $t->status,
                 'project' => $t->project?->name,
-                'href' => $c->withDateParams('/tasks/' . $t->id),
+                'href' => $c->withDateParams('/tasks/'.$t->id),
                 'href' => '/tasks/'.$t->id,
             ];
         }
@@ -208,11 +306,11 @@ final class DashboardService
             $blocked = $this->metrics->get('tasks.blocked');
 
             foreach ($overdue->builder($c)->orderBy('tasks.due_date')->limit($limit)->get(['tasks.id', 'tasks.task_number', 'tasks.title', 'tasks.due_date']) as $t) {
-                $items[] = ['type' => 'Overdue task', 'tone' => 'danger', 'title' => "{$t->task_number} · {$t->title}", 'meta' => 'Due ' . $t->due_date?->toDateString(), 'href' => $c->withDateParams('/tasks/' . $t->id)];
+                $items[] = ['type' => 'Overdue task', 'tone' => 'danger', 'title' => "{$t->task_number} · {$t->title}", 'meta' => 'Due '.$t->due_date?->toDateString(), 'href' => $c->withDateParams('/tasks/'.$t->id)];
             }
 
             foreach ($blocked->builder($c)->orderBy('tasks.due_date')->limit($limit)->get(['tasks.id', 'tasks.task_number', 'tasks.title', 'tasks.due_date']) as $t) {
-                $items[] = ['type' => 'Blocked task', 'tone' => 'warning', 'title' => "{$t->task_number} · {$t->title}", 'meta' => 'Due ' . $t->due_date?->toDateString(), 'href' => $c->withDateParams('/tasks/' . $t->id)];
+                $items[] = ['type' => 'Blocked task', 'tone' => 'warning', 'title' => "{$t->task_number} · {$t->title}", 'meta' => 'Due '.$t->due_date?->toDateString(), 'href' => $c->withDateParams('/tasks/'.$t->id)];
                 $items[] = ['type' => 'Overdue task', 'tone' => 'danger', 'title' => "{$t->task_number} · {$t->title}", 'meta' => 'Due '.$t->due_date?->toDateString(), 'href' => '/tasks/'.$t->id];
             }
 
@@ -223,7 +321,7 @@ final class DashboardService
 
         if ($this->access->capable($c->user, 'tickets.view', includeImplied: false)) {
             foreach ($this->metrics->get('tickets.critical')->builder($c)->orderByDesc('tickets.id')->limit($limit)->get(['tickets.id', 'tickets.ticket_number', 'tickets.title']) as $t) {
-                $items[] = ['type' => 'Critical ticket', 'tone' => 'danger', 'title' => "{$t->ticket_number} · {$t->title}", 'meta' => 'Critical severity', 'href' => $c->withDateParams('/tickets/' . $t->id)];
+                $items[] = ['type' => 'Critical ticket', 'tone' => 'danger', 'title' => "{$t->ticket_number} · {$t->title}", 'meta' => 'Critical severity', 'href' => $c->withDateParams('/tickets/'.$t->id)];
                 $items[] = ['type' => 'Critical ticket', 'tone' => 'danger', 'title' => "{$t->ticket_number} · {$t->title}", 'meta' => 'Critical severity', 'href' => '/tickets/'.$t->id];
             }
         }
@@ -248,8 +346,8 @@ final class DashboardService
                 ->each(function (TaskStatusHistory $h) use (&$events, $taskLabels, $c): void {
                     $events[] = [
                         'at' => $h->created_at?->toIso8601String(),
-                        'text' => ($h->changedBy?->name ?? 'System') . ' moved ' . ($h->task?->task_number ?? 'a task') . ' to ' . ($taskLabels[$h->to_status] ?? $h->to_status),
-                        'href' => $h->task_id ? $c->withDateParams('/tasks/' . $h->task_id) : null,
+                        'text' => ($h->changedBy?->name ?? 'System').' moved '.($h->task?->task_number ?? 'a task').' to '.($taskLabels[$h->to_status] ?? $h->to_status),
+                        'href' => $h->task_id ? $c->withDateParams('/tasks/'.$h->task_id) : null,
                         'text' => ($h->changedBy?->name ?? 'System').' moved '.($h->task?->task_number ?? 'a task').' to '.($taskLabels[$h->to_status] ?? $h->to_status),
                         'href' => $h->task_id ? '/tasks/'.$h->task_id : null,
                     ];
@@ -267,8 +365,8 @@ final class DashboardService
                 ->each(function (TicketStatusHistory $h) use (&$events, $ticketLabels, $c): void {
                     $events[] = [
                         'at' => $h->created_at?->toIso8601String(),
-                        'text' => ($h->changedBy?->name ?? 'System') . ' moved ' . ($h->ticket?->ticket_number ?? 'a ticket') . ' to ' . ($ticketLabels[$h->to_status] ?? $h->to_status),
-                        'href' => $h->ticket_id ? $c->withDateParams('/tickets/' . $h->ticket_id) : null,
+                        'text' => ($h->changedBy?->name ?? 'System').' moved '.($h->ticket?->ticket_number ?? 'a ticket').' to '.($ticketLabels[$h->to_status] ?? $h->to_status),
+                        'href' => $h->ticket_id ? $c->withDateParams('/tickets/'.$h->ticket_id) : null,
                         'text' => ($h->changedBy?->name ?? 'System').' moved '.($h->ticket?->ticket_number ?? 'a ticket').' to '.($ticketLabels[$h->to_status] ?? $h->to_status),
                         'href' => $h->ticket_id ? '/tickets/'.$h->ticket_id : null,
                     ];
@@ -300,6 +398,7 @@ final class DashboardService
                 ])->all(),
         ];
     }
+
     /**
      * Per organizational unit, over tasks the viewer can see. The on-time rate excludes completed tasks without a deadline.
      *
@@ -333,7 +432,7 @@ final class DashboardService
                 'overdue' => (int) $r->overdue_count,
                 'completed' => (int) $r->completed_count,
                 'on_time_rate' => (int) $r->completed_with_deadline_count > 0 ? (int) round(100 * (int) $r->on_time_count / (int) $r->completed_with_deadline_count) : null,
-                'href' => '/tasks?' . http_build_query(['unit' => (int) $r->unit_id, 'open' => 1] + $c->dateParams()),
+                'href' => '/tasks?'.http_build_query(['unit' => (int) $r->unit_id, 'open' => 1] + $c->dateParams()),
                 'href' => '/tasks?'.http_build_query(['unit' => (int) $r->unit_id, 'open' => 1]),
             ])->all();
 
@@ -418,7 +517,7 @@ final class DashboardService
                     'unqualified' => 'danger',
                     default => 'neutral',
                 },
-                'href' => $c->withDateParams('/crm/leads/' . $l->id),
+                'href' => $c->withDateParams('/crm/leads/'.$l->id),
                 'href' => '/crm/leads/'.$l->id,
             ];
         }
@@ -448,7 +547,7 @@ final class DashboardService
                 'due_at' => $a->due_at?->toIso8601String(),
                 'overdue' => $isOverdue,
                 'tone' => $isOverdue ? 'danger' : 'warning',
-                'href' => $c->withDateParams('/crm/activities/' . $a->id),
+                'href' => $c->withDateParams('/crm/activities/'.$a->id),
                 'href' => '/crm/activities/'.$a->id,
             ];
         }
@@ -461,7 +560,7 @@ final class DashboardService
     {
         $limit = $this->limit();
         $leaves = $c->constrainCreated(LeaveRequest::query()
-            ->whereHas('employee', fn(Builder $e) => $e->withTrashed()->accessibleBy($c->user, 'leave.view'))
+            ->whereHas('employee', fn (Builder $e) => $e->withTrashed()->accessibleBy($c->user, 'leave.view'))
         )
             ->where('status', LeaveRequest::PENDING)
             ->with(['employee:id,full_name,employee_number', 'type:id,name'])
@@ -483,6 +582,306 @@ final class DashboardService
         }
 
         return ['href' => $c->withDateParams('/leave'), 'items' => $items];
+    }
+
+    /** @return list<array{key: string, label: string, value: int, href: string}> */
+    private function inventoryByCategory(DashboardContext $c): array
+    {
+        $data = $c->constrainCreated(InventoryItem::query())
+            ->select('category_id', DB::raw('SUM(CAST(quantity AS DECIMAL(15,4))) as total_quantity'))
+            ->groupBy('category_id')
+            ->with('category:id,name')
+            ->get();
+
+        return $data->map(fn ($item) => [
+            'key' => 'category_'.$item->category_id,
+            'label' => $item->category?->name ?? 'Uncategorized',
+            'value' => (int) round((float) $item->total_quantity),
+            'href' => '/inventory/items',
+        ])->toArray();
+    }
+
+    /** @return list<array{key: string, label: string, value: int, href: string}> */
+    private function inventoryByWarehouse(DashboardContext $c): array
+    {
+        $data = $c->constrainCreated(InventoryItem::query())
+            ->select('warehouse_id', DB::raw('COUNT(*) as item_count'))
+            ->groupBy('warehouse_id')
+            ->with('warehouse:id,name')
+            ->get();
+
+        return $data->map(fn ($item) => [
+            'key' => 'warehouse_'.$item->warehouse_id,
+            'label' => $item->warehouse?->name ?? 'Unknown',
+            'value' => (int) $item->item_count,
+            'href' => '/inventory/warehouses/'.$item->warehouse_id,
+        ])->toArray();
+    }
+
+    /** @return list<array{key: string, label: string, value: int, href: string}> */
+    private function inventoryByStatus(DashboardContext $c): array
+    {
+        $data = $c->constrainCreated(InventoryItem::query())
+            ->select('item_status', DB::raw('COUNT(*) as status_count'))
+            ->groupBy('item_status')
+            ->get();
+
+        return $data->map(function ($item) {
+            $status = $item->item_status;
+
+            return [
+                'key' => $status->value,
+                'label' => $status->label(),
+                'value' => (int) $item->status_count,
+                'href' => '/inventory/items',
+            ];
+        })->toArray();
+    }
+
+    /** @return list<array{key: string, label: string, value: int, href: string}> */
+    private function procurementRequisitionsByStatus(DashboardContext $c): array
+    {
+        $data = $c->constrainCreated(ProcurementRequisition::query())
+            ->select('status', DB::raw('COUNT(*) as status_count'))
+            ->groupBy('status')
+            ->get();
+
+        return $data->map(function ($item) {
+            $status = $item->status;
+
+            return [
+                'key' => $status->value,
+                'label' => $status->label(),
+                'value' => (int) $item->status_count,
+                'href' => '/procurement/requisitions',
+            ];
+        })->toArray();
+    }
+
+    /** @return list<array{key: string, label: string, value: int, href: string}> */
+    private function procurementOrdersByStatus(DashboardContext $c): array
+    {
+        $data = $c->constrainCreated(ProcurementOrder::query())
+            ->select('status', DB::raw('COUNT(*) as status_count'))
+            ->groupBy('status')
+            ->get();
+
+        return $data->map(function ($item) {
+            $status = $item->status;
+
+            return [
+                'key' => $status->value,
+                'label' => $status->label(),
+                'value' => (int) $item->status_count,
+                'href' => '/procurement/orders',
+            ];
+        })->toArray();
+    }
+
+    /**
+     * Stock health: items grouped into Out of Stock / Low Stock / In Stock.
+     *
+     * @return array{points: list<array{key: string, label: string, value: int, color: string}>, total: int}
+     */
+    private function stockHealth(DashboardContext $c): array
+    {
+        $items = $c->constrainCreated(InventoryItem::query())
+            ->select('id', 'quantity', 'reserved_quantity', 'reorder_level', 'max_stock_level')
+            ->get();
+
+        $counts = [
+            'out_of_stock' => 0,
+            'low_stock' => 0,
+            'in_stock' => 0,
+        ];
+
+        foreach ($items as $item) {
+            $status = $item->stockStatus();
+            $counts[$status->value]++;
+        }
+
+        return [
+            'total' => $items->count(),
+            'points' => [
+                ['key' => 'in_stock', 'label' => 'In Stock', 'value' => $counts['in_stock'], 'color' => '#06b9fa'],
+                ['key' => 'low_stock', 'label' => 'Low Stock', 'value' => $counts['low_stock'], 'color' => '#f59e0b'],
+                ['key' => 'out_of_stock', 'label' => 'Out of Stock', 'value' => $counts['out_of_stock'], 'color' => '#ef4444'],
+            ],
+        ];
+    }
+
+    /**
+     * Daily stock movements over the selected created-date window (defaults to the last 30 days).
+     *
+     * @return array{days: list<array{date: string, in: float, out: float}>}
+     */
+    private function stockMovement(DashboardContext $c): array
+    {
+        [$from, $to] = $this->selectedDayWindow(
+            $c,
+            fn (CarbonImmutable $end) => $end->subDays(29)->startOfDay(),
+            $c->today->endOfDay(),
+        );
+
+        $rows = DB::table('inventory_stock_movements')
+            ->select(
+                DB::raw('DATE(moved_at) as day'),
+                DB::raw('SUM(CASE WHEN CAST(quantity AS DECIMAL(15,4)) > 0 THEN CAST(quantity AS DECIMAL(15,4)) ELSE 0 END) as stock_in'),
+                DB::raw('SUM(CASE WHEN CAST(quantity AS DECIMAL(15,4)) < 0 THEN ABS(CAST(quantity AS DECIMAL(15,4))) ELSE 0 END) as stock_out')
+            )
+            ->whereBetween('moved_at', [$from, $to])
+            ->groupBy(DB::raw('DATE(moved_at)'))
+            ->orderBy('day')
+            ->get()
+            ->keyBy('day');
+
+        // Build a zero-filled daily series for the requested window
+        $days = [];
+        for ($day = $from; $day->lessThanOrEqualTo($to); $day = $day->addDay()) {
+            $date = $day->toDateString();
+            $row = $rows->get($date);
+            $days[] = [
+                'date' => $day->format('M d'),
+                'in' => $row ? round((float) $row->stock_in, 2) : 0,
+                'out' => $row ? round((float) $row->stock_out, 2) : 0,
+            ];
+        }
+
+        return ['days' => $days];
+    }
+
+    /**
+     * Resolve the dashboard's created-date filter into an inclusive day window.
+     *
+     * An open-ended range keeps the panel's natural span: the start defaults to
+     * a span ending at the selected "to" date, or the panel default when no
+     * dates are selected at all.
+     *
+     * @param  callable(CarbonImmutable): CarbonImmutable  $defaultStart
+     * @return array{0: CarbonImmutable, 1: CarbonImmutable}
+     */
+    private function selectedDayWindow(DashboardContext $c, callable $defaultStart, CarbonImmutable $defaultEnd): array
+    {
+        if ($c->createdTo !== null) {
+            $end = CarbonImmutable::parse($c->createdTo)->endOfDay();
+        } elseif ($c->createdFrom !== null) {
+            $end = $c->today->endOfDay();
+        } else {
+            $end = $defaultEnd;
+        }
+
+        $start = $c->createdFrom !== null
+            ? CarbonImmutable::parse($c->createdFrom)->startOfDay()
+            : $defaultStart($end);
+
+        if ($end->lessThan($start)) {
+            $end = $start->endOfDay();
+        }
+
+        // Keep the zero-filled series bounded if someone selects a very wide range.
+        if ($start->diffInDays($end) >= 366) {
+            $start = $end->subDays(365)->startOfDay();
+        }
+
+        return [$start, $end];
+    }
+
+    /**
+     * Procurement pipeline: requisitions counted by status for pipeline bar.
+     *
+     * @return array{stages: list<array{key: string, label: string, count: int, color: string}>, requisition_cost: string}
+     */
+    private function procurementPipeline(DashboardContext $c): array
+    {
+        $byCounts = $c->constrainCreated(ProcurementRequisition::query())
+            ->select('status', DB::raw('COUNT(*) as cnt'))
+            ->groupBy('status')
+            ->get()
+            ->keyBy(fn ($r) => $r->status->value);
+
+        $stageColors = [
+            RequisitionStatus::Draft->value => '#94a3b8',
+            RequisitionStatus::Submitted->value => '#f59e0b',
+            RequisitionStatus::Approved->value => '#06b6d4',
+            RequisitionStatus::Rejected->value => '#ef4444',
+            RequisitionStatus::Converted->value => '#8b5cf6',
+            RequisitionStatus::Cancelled->value => '#64748b',
+        ];
+
+        $stages = [];
+        foreach (RequisitionStatus::cases() as $status) {
+            $count = (int) ($byCounts->get($status->value)?->cnt ?? 0);
+            if ($count > 0) {
+                $stages[] = [
+                    'key' => $status->value,
+                    'label' => $status->label(),
+                    'count' => $count,
+                    'color' => $stageColors[$status->value] ?? '#6366f1',
+                ];
+            }
+        }
+
+        $requisitionCost = (float) $c->constrainCreated(ProcurementRequisition::query())
+            ->whereNotIn('status', [RequisitionStatus::Cancelled, RequisitionStatus::Rejected])
+            ->sum('estimated_total');
+
+        return [
+            'stages' => $stages,
+            'requisition_cost' => number_format($requisitionCost, 2),
+        ];
+    }
+
+    /**
+     * Daily procurement orders and value for the selected date window, defaulting to the current month.
+     *
+     * @return array{days: list<array{date: string, orders: int, value: float}>, month_total: string, month_orders: int, title: string, period_label: string}
+     */
+    private function procurementThisMonth(DashboardContext $c): array
+    {
+        [$start, $end] = $this->selectedDayWindow(
+            $c,
+            fn (CarbonImmutable $end) => $end->startOfMonth()->startOfDay(),
+            $c->today->endOfMonth(),
+        );
+
+        $rows = DB::table('procurement_orders')
+            ->select(
+                DB::raw('DATE(created_at) as day'),
+                DB::raw('COUNT(*) as orders'),
+                DB::raw('SUM(COALESCE(CAST(total AS DECIMAL(15,2)), 0)) as value')
+            )
+            ->whereBetween('created_at', [$start, $end])
+            ->whereNull('deleted_at')
+            ->groupBy(DB::raw('DATE(created_at)'))
+            ->orderBy('day')
+            ->get()
+            ->keyBy('day');
+
+        $days = [];
+
+        // A single month reads best as day numbers; a cross-month range needs the month name.
+        $labelFormat = $start->format('Y-m') === $end->format('Y-m') ? 'd' : 'M d';
+
+        for ($day = $start; $day->lessThanOrEqualTo($end); $day = $day->addDay()) {
+            $row = $rows->get($day->toDateString());
+            $days[] = [
+                'date' => $day->format($labelFormat),
+                'orders' => $row ? (int) $row->orders : 0,
+                'value' => $row ? round((float) $row->value, 2) : 0,
+            ];
+        }
+
+        $monthTotal = $rows->sum('value');
+        $monthOrders = $rows->sum('orders');
+        $filtered = $c->createdFrom !== null || $c->createdTo !== null;
+
+        return [
+            'days' => $days,
+            'month_total' => number_format((float) $monthTotal, 2),
+            'month_orders' => (int) $monthOrders,
+            'title' => $filtered ? 'Procurement orders by day' : 'This month procurement',
+            'period_label' => $filtered ? 'Selected period' : 'This month',
+        ];
     }
 
     /** @param  list<string>  $permissions */

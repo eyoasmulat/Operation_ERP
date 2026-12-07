@@ -22,6 +22,12 @@ return [
     'crm_school' => ['prefix' => 'SCH', 'padding' => 5, 'yearly' => false],
     'crm_lead_import_batch' => ['prefix' => 'LIMP', 'padding' => 5, 'yearly' => true],
 
+    // Inventory Module sequences
+    'inventory_movement' => ['prefix' => 'MOV', 'padding' => 6, 'yearly' => true],
+    'inventory_request' => ['prefix' => 'MRQ', 'padding' => 6, 'yearly' => true],
+    'inventory_transfer' => ['prefix' => 'TRF', 'padding' => 6, 'yearly' => true],
+    'inventory_adjustment' => ['prefix' => 'ADJ', 'padding' => 4, 'yearly' => true],
+    'inventory_reservation' => ['prefix' => 'RSV', 'padding' => 4, 'yearly' => true],
     // Finance
     'finance_invoice' => ['prefix' => 'INV', 'padding' => 5, 'yearly' => true],
     'finance_credit_note' => ['prefix' => 'CN', 'padding' => 5, 'yearly' => true],

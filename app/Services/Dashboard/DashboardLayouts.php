@@ -70,12 +70,6 @@ final class DashboardLayouts
             }
         }
 
-        foreach ($allowed as $key) {
-            if (! in_array($key, $result, true)) {
-                $result[] = $key;
-            }
-        }
-
         return $result;
     }
 

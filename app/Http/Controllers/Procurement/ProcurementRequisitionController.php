@@ -11,6 +11,7 @@ use App\Models\FinanceAccount;
 use App\Models\FinanceCostCenter;
 use App\Models\FinanceTaxRate;
 use App\Models\FinanceVendor;
+use App\Models\InventoryItem;
 use App\Models\OrganizationalUnit;
 use App\Models\ProcurementOrder;
 use App\Models\ProcurementRequisition;
@@ -20,6 +21,7 @@ use App\Services\Procurement\ProcurementOrderService;
 use App\Services\Procurement\ProcurementRequisitionService;
 use App\Support\DataTableHtml;
 use App\Support\EthiopianCalendar;
+use App\Support\InventoryCatalog;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -147,10 +149,25 @@ class ProcurementRequisitionController extends Controller
         );
     }
 
-    public function create(): Response
+    public function create(Request $request): Response
     {
+        $prefillItem = null;
+        if ($request->filled('inventory_item_id')) {
+            $item = InventoryItem::query()->find($request->integer('inventory_item_id'));
+            if ($item !== null) {
+                $qty = max(1, (float) $request->query('quantity', 1));
+                $prefillItem = [
+                    'inventory_item_id' => $item->id,
+                    'description' => $item->name,
+                    'quantity' => $qty,
+                    'unit_of_measure' => $item->unit ?: 'pcs',
+                ];
+            }
+        }
+
         return Inertia::render('procurement/requisitions/form', [
             'requisition' => null,
+            'prefill_item' => $prefillItem,
             ...$this->formOptions(),
         ]);
     }
@@ -166,7 +183,7 @@ class ProcurementRequisitionController extends Controller
 
     public function edit(ProcurementRequisition $requisition): Response
     {
-        $requisition->load('items');
+        $requisition->load('items.inventoryItem:id,code,name,unit');
 
         return Inertia::render('procurement/requisitions/form', [
             'requisition' => [
@@ -182,6 +199,7 @@ class ProcurementRequisitionController extends Controller
                 'currency' => $requisition->currency,
                 'justification' => $requisition->justification ?? '',
                 'items' => $requisition->items->map(fn ($item): array => [
+                    'inventory_item_id' => $item->inventory_item_id,
                     'description' => $item->description,
                     'quantity' => (float) $item->quantity,
                     'unit_of_measure' => $item->unit_of_measure ?? '',
@@ -190,6 +208,7 @@ class ProcurementRequisitionController extends Controller
                     'notes' => $item->notes ?? '',
                 ])->all(),
             ],
+            'prefill_item' => null,
             ...$this->formOptions(),
         ]);
     }
@@ -214,6 +233,7 @@ class ProcurementRequisitionController extends Controller
             'approver:id,name',
             'rejecter:id,name',
             'items.expenseAccount:id,code,name',
+            'items.inventoryItem:id,code,name,unit',
             'purchaseOrders.vendor:id,name',
         ]);
 
@@ -250,6 +270,9 @@ class ProcurementRequisitionController extends Controller
                 'created_at' => $requisition->created_at?->toIso8601String(),
                 'items' => $requisition->items->map(fn ($item): array => [
                     'id' => $item->id,
+                    'inventory_item_id' => $item->inventory_item_id,
+                    'inventory_item_code' => $item->inventoryItem?->code,
+                    'inventory_item_name' => $item->inventoryItem?->name,
                     'description' => $item->description,
                     'quantity' => (float) $item->quantity,
                     'unit_of_measure' => $item->unit_of_measure,
@@ -394,6 +417,7 @@ class ProcurementRequisitionController extends Controller
                 ->get(['id', 'code', 'name'])
                 ->map(fn (FinanceAccount $a): array => ['id' => $a->id, 'label' => "{$a->code} — {$a->name}"])
                 ->all(),
+            'inventory_items' => InventoryCatalog::options(),
         ];
     }
 }

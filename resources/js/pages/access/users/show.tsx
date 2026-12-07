@@ -93,7 +93,7 @@ export default function UserAccess() {
     }
 
     return (
-        <AccessShell title={`Access: ${subject.name}`}>
+        <AccessShell title={`Access: ${subject.name}`} subnav>
             <div className="flex flex-wrap items-center gap-3 text-sm text-slate-600">
                 <Link href="/access/users" className="font-medium text-[#0057C6] hover:text-[#004AAD]">
                     Back to people

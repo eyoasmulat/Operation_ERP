@@ -1,6 +1,8 @@
 import { Link, router, usePage } from '@inertiajs/react';
 import {
     Activity,
+    ArrowDownCircle,
+    ArrowUpCircle,
     Award,
     BarChart3,
     Bell,
@@ -18,8 +20,10 @@ import {
     FileUp,
     FolderKanban,
     Hash,
+    Key,
     KeyRound,
     Landmark,
+    Layers,
     LayoutDashboard,
     ListChecks,
     LogOut,
@@ -31,11 +35,13 @@ import {
     Percent,
     Receipt,
     Search,
+    Server,
     Settings,
     Share2,
     ShieldCheck,
     ShoppingCart,
     Sliders,
+    Tags,
     Target,
     Ticket,
     TrendingUp,
@@ -1371,10 +1377,128 @@ function SidebarNav({
         },
     ];
 
+    const inventory: NavItem[] = [
+        {
+            href: '/inventory/items',
+            label: 'Items',
+            icon: Package,
+            show: can('inventory.items_view') || permissions.length === 0,
+            match: (p) => p.startsWith('/inventory/items'),
+        },
+        {
+            href: '/inventory/receipts',
+            label: 'Goods Receipts (GRN)',
+            icon: ListChecks,
+            show: can('procurement_orders.view') || can('inventory.items_view') || permissions.length === 0,
+            match: (p) => p.startsWith('/inventory/receipts') || p.startsWith('/procurement/receipts'),
+        },
+        {
+            href: '/inventory/warehouses',
+            label: 'Warehouses',
+            icon: Building2,
+            show: can('inventory.warehouses_view') || can('inventory.warehouses_manage') || permissions.length === 0,
+            match: (p) => p.startsWith('/inventory/warehouses'),
+        },
+        {
+            href: '/inventory/adjustments',
+            label: 'Stock Adjustments',
+            icon: Sliders,
+            show: can('inventory.items_edit') || can('inventory.items_view') || permissions.length === 0,
+            match: (p) => p.startsWith('/inventory/adjustments'),
+        },
+        {
+            href: '/inventory/material-requests',
+            label: 'Material Requests',
+            icon: ClipboardList,
+            show: can('inventory.requests_view') || can('inventory.requests_create') || can('inventory.requests_approve') || can('inventory.requests_issue') || permissions.length === 0,
+            match: (p) => p.startsWith('/inventory/material-requests'),
+        },
+        {
+            href: '/inventory/transfers',
+            label: 'Stock Transfers',
+            icon: Share2,
+            show: can('inventory.transfers_view') || can('inventory.transfers_create') || can('inventory.transfers_dispatch') || can('inventory.transfers_receive') || permissions.length === 0,
+            match: (p) => p.startsWith('/inventory/transfers'),
+        },
+        {
+            href: '/inventory/assignments',
+            label: 'Assignments',
+            icon: UserCog,
+            show: can('inventory.assignments_view') || can('inventory.assignments_manage') || permissions.length === 0,
+            match: (p) => p.startsWith('/inventory/assignments'),
+        },
+        {
+            href: '/inventory/reservations',
+            label: 'Reservations',
+            icon: BookOpen,
+            show: can('inventory.items_view') || can('inventory.items_edit') || permissions.length === 0,
+            match: (p) => p.startsWith('/inventory/reservations'),
+        },
+        
+        {
+            href: '/inventory/stock-in',
+            label: 'Stock In',
+            icon: ArrowUpCircle,
+            show: can('inventory.stock_add') || can('inventory.items_edit') || permissions.length === 0,
+            match: (p) => p.startsWith('/inventory/stock-in'),
+        },
+        {
+            href: '/inventory/stock-out',
+            label: 'Stock Out',
+            icon: ArrowDownCircle,
+            show: can('inventory.stock_add') || can('inventory.items_edit') || permissions.length === 0,
+            match: (p) => p.startsWith('/inventory/stock-out'),
+        },
+        {
+            href: '/inventory/stock-levels',
+            label: 'Stock Levels',
+            icon: BarChart3,
+            show: can('inventory.items_view') || permissions.length === 0,
+            match: (p) => p.startsWith('/inventory/stock-levels'),
+        },
+        {
+            href: '/inventory/replenishment',
+            label: 'Replenishment',
+            icon: Repeat,
+            show: can('inventory.items_view') || permissions.length === 0,
+            match: (p) => p.startsWith('/inventory/replenishment'),
+        },
+        {
+            href: '/inventory/movements',
+            label: 'All Movements',
+            icon: Activity,
+            show: can('inventory.items_view') || permissions.length === 0,
+            match: (p) => p.startsWith('/inventory/movements'),
+        },
+        {
+            href: '/inventory/configuration',
+            label: 'Configuration',
+            icon: Settings,
+            show: can('inventory.items_edit') || can('system_settings.view') || permissions.length === 0,
+            match: (p) => p.startsWith('/inventory/configuration') || p.startsWith('/inventory/categories') || p.startsWith('/inventory/material-types'),
+        },
+        {
+            href: '/inventory/status-workflows',
+            label: 'Status Workflows',
+            icon: Workflow,
+            show: true,
+            match: (p) => p.startsWith('/inventory/status-workflows'),
+        },
+    ];
+
     const reportLinks = [
-        { slug: 'monthly-management', label: 'Monthly management report', show: true },
         { slug: 'daily-operations', label: 'Daily operations report', show: true },
         { slug: 'weekly-department', label: 'Weekly department report', show: true },
+        { slug: 'monthly-management', label: 'Monthly management report', show: true },
+        { slug: 'planned-vs-actual', label: 'Planned vs actual', show: true },
+        { slug: 'weekly-project', label: 'Project progress & milestones', show: can('projects.view') },
+        { slug: 'task-completion', label: 'Task completion & workload', show: can('tasks.view') },
+        { slug: 'tickets', label: 'Tickets & BPO Service Desk', show: can('tickets.view') },
+        { slug: 'timesheet-compliance', label: 'Timesheet & utilization', show: can('timesheets.view') },
+        { slug: 'document-compliance', label: 'Document compliance', show: can('documents.view') },
+        { slug: 'meeting-actions', label: 'Meeting actions', show: can('meetings.view') },
+        { slug: 'crm-pipeline', label: 'CRM & sales analytics', show: can('crm_opportunities.view') },
+        { slug: 'hr-summary', label: 'HR & performance summary', show: (can('reports.view_hr') && can('employees.view')) || can('performance.view') },
         { slug: 'weekly-project', label: 'Weekly project report', show: can('projects.view') },
         { slug: 'task-completion', label: 'Task completion', show: can('tasks.view') },
         { slug: 'overdue-work', label: 'Overdue work', show: true },
@@ -1395,6 +1519,15 @@ function SidebarNav({
         { slug: 'performance-reviews', label: 'Performance reviews', show: can('performance.view') },
     ];
 
+    const reportMatchMap: Record<string, (p: string) => boolean> = {
+        'weekly-project': (p) => p === '/reports/weekly-project' || p === '/reports/project-milestones',
+        'task-completion': (p) => p === '/reports/task-completion' || p === '/reports/overdue-work' || p === '/reports/employee-workload',
+        'tickets': (p) => p === '/reports/tickets' || p === '/reports/bpo-service-desk',
+        'timesheet-compliance': (p) => p === '/reports/timesheet-compliance' || p === '/reports/timesheet-hours-utilization',
+        'crm-pipeline': (p) => p.startsWith('/reports/crm-') || p === '/reports/school-report',
+        'hr-summary': (p) => p === '/reports/hr-summary' || p === '/reports/performance-reviews',
+    };
+
     const reports: NavItem[] = [
         {
             href: '/reports',
@@ -1408,6 +1541,7 @@ function SidebarNav({
             label: l.label,
             icon: BarChart3,
             show: l.show,
+            match: reportMatchMap[l.slug],
         })),
     ];
 
@@ -1564,13 +1698,6 @@ function SidebarNav({
             icon: Package,
             show: can('procurement_orders.view'),
             match: (p: string) => p.startsWith('/procurement/orders'),
-        },
-        {
-            href: '/procurement/receipts',
-            label: 'Goods Receipts (GRN)',
-            icon: ListChecks,
-            show: can('procurement_orders.view'),
-            match: (p: string) => p.startsWith('/procurement/receipts'),
         },
         {
             href: '/finance/vendors',
@@ -1795,6 +1922,7 @@ function SidebarNav({
             { label: 'CRM', items: crm, show: crm.some((i) => i.show) },
             { label: 'Audit & Compliance', items: audit, show: audit.some((i) => i.show) },
             { label: 'Operations', items: operations, show: operations.some((i) => i.show) },
+            { label: 'Inventory', items: inventory, show: inventory.some((i) => i.show) },
             {
                 label: 'Reports',
                 items: reports,
@@ -1881,11 +2009,25 @@ function SidebarNav({
                 show: crm.some((i) => i.show),
             },
             {
+                key: 'audit',
+                label: 'Audit & Compliance',
+                icon: ShieldCheck,
+                items: audit,
+                show: audit.some((i) => i.show),
+            },
+            {
                 key: 'operations',
                 label: 'Operations',
                 icon: FolderKanban,
                 items: operations,
                 show: operations.some((i) => i.show),
+            },
+            {
+                key: 'inventory',
+                label: 'Inventory',
+                icon: Package,
+                items: inventory,
+                show: inventory.some((i) => i.show),
             },
             {
                 key: 'reports',
@@ -1907,13 +2049,6 @@ function SidebarNav({
                 icon: Landmark,
                 items: finance,
                 show: finance.some((i) => i.show),
-            },
-            {
-                key: 'audit',
-                label: 'Audit & Compliance',
-                icon: ShieldCheck,
-                items: audit,
-                show: audit.some((i) => i.show),
             },
             {
                 key: 'access',

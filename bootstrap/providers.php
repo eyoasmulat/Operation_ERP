@@ -10,6 +10,7 @@ use App\Providers\DocumentServiceProvider;
 use App\Providers\ExecutiveDigestServiceProvider;
 use App\Providers\FinanceServiceProvider;
 use App\Providers\HrServiceProvider;
+use App\Providers\InventoryServiceProvider;
 use App\Providers\MeetingServiceProvider;
 use App\Providers\ProcurementServiceProvider;
 use App\Providers\ProjectServiceProvider;
@@ -32,6 +33,7 @@ return [
     MeetingServiceProvider::class,
     CrmServiceProvider::class,
     ExecutiveDigestServiceProvider::class,
+    InventoryServiceProvider::class,
     FinanceServiceProvider::class,
     ProcurementServiceProvider::class,
     SettingsServiceProvider::class,

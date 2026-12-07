@@ -29,8 +29,26 @@ class AuditExplorerSelfServiceTest extends TestCase
 
         $this->actingAs($me)->get(route('my.activity'))->assertOk()->assertInertia(fn (Assert $page) => $page
             ->component('audit/my-activity')
-            ->has('logins', 1)->where('logins.0.ip_address', '192.0.2.1')
-            ->has('actions', 1)->where('actions.0.event', 'task.status_changed'));
+            ->has('filters')
+            ->has('summary'));
+
+        $logins = $this->getJson(route('my.activity', [
+            'table' => 'logins',
+            'draw' => 1,
+            'start' => 0,
+            'length' => 10,
+        ]))->assertOk()->assertJsonPath('recordsFiltered', 1);
+        $this->assertStringContainsString('192.0.2.1', $logins->json('data.0.ip_address'));
+        $this->assertStringNotContainsString('192.0.2.99', $logins->getContent());
+
+        $actions = $this->getJson(route('my.activity', [
+            'table' => 'actions',
+            'draw' => 1,
+            'start' => 0,
+            'length' => 10,
+        ]))->assertOk()->assertJsonPath('recordsFiltered', 1);
+        $this->assertStringContainsString('Status changed', $actions->json('data.0.event'));
+        $this->assertStringNotContainsString('theirs', $actions->getContent());
     }
 
     public function test_my_activity_requires_sign_in(): void

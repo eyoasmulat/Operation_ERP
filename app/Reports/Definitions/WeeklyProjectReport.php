@@ -6,7 +6,6 @@ use App\Reports\Report;
 use App\Reports\ReportContext;
 use App\Reports\ReportResult;
 use App\Reports\Support;
-use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
@@ -61,7 +60,7 @@ final class WeeklyProjectReport extends Report
                 $where->whereNotIn('projects.status', ['cancelled', 'draft']);
 
                 if ($hasPeriod) {
-                    $where->orWhere(fn($done) => $done
+                    $where->orWhere(fn ($done) => $done
                         ->where('projects.status', 'completed')
                         ->where('projects.actual_end_date', '>=', $ctx->fromDate())
                         ->where('projects.actual_end_date', '<=', $ctx->toDate()));
@@ -87,7 +86,7 @@ final class WeeklyProjectReport extends Report
 
         $truncated = $projects->count() > $ctx->limit;
         $projects = $projects->take($ctx->limit);
-        $ids = $projects->pluck('id')->map(fn($id) => (int) $id)->all();
+        $ids = $projects->pluck('id')->map(fn ($id) => (int) $id)->all();
 
         $r = ReportResult::make();
 
@@ -118,7 +117,7 @@ final class WeeklyProjectReport extends Report
                 'slip' => 'Slip (days)',
             ], [], 'No projects found matching the active filters.', false);
 
-            $r->note('Reporting period: ' . $from . ' – ' . $to . '. No active or recently completed projects were found.');
+            $r->note('Reporting period: '.$from.' – '.$to.'. No active or recently completed projects were found.');
 
             return $r;
         }
@@ -136,7 +135,7 @@ final class WeeklyProjectReport extends Report
         $scopeData = $this->scopeData($ctx, $ids);
         $scopeStats = $scopeData['stats'];
 
-        $userLookupIds = $projects->flatMap(fn($p) => [$p->lead_user_id ?: $p->owner_user_id])
+        $userLookupIds = $projects->flatMap(fn ($p) => [$p->lead_user_id ?: $p->owner_user_id])
             ->merge($riskData['user_ids'])
             ->merge($scopeData['user_ids']);
 
@@ -159,7 +158,7 @@ final class WeeklyProjectReport extends Report
         $chartProjectSlips = [];
         $attentionItems = [];
 
-        $projectLookup = $projects->keyBy(fn($p) => (int) $p->id);
+        $projectLookup = $projects->keyBy(fn ($p) => (int) $p->id);
 
         foreach ($projects as $p) {
             $id = (int) $p->id;
@@ -230,16 +229,16 @@ final class WeeklyProjectReport extends Report
             }
 
             $leadName = $people[(int) ($p->lead_user_id ?: $p->owner_user_id)] ?? '—';
-            $projectLink = Support::link($p->project_number . ' · ' . $p->name, '/projects/' . $p->id);
+            $projectLink = Support::link($p->project_number.' · '.$p->name, '/projects/'.$p->id);
 
             // Flag projects requiring immediate intervention
             if ($health === 'At risk' || ($slip !== null && $slip > 14) || $milestonesOverdue > 0 || $highRisks > 0 || $blocked > 0) {
                 $primaryIssue = match (true) {
-                    $highRisks > 0 => $highRisks . ' critical risk(s) identified (score ≥ 15)',
-                    $milestonesOverdue > 0 => $milestonesOverdue . ' key milestone(s) overdue',
-                    $slip !== null && $slip > 14 => 'Schedule overrun of +' . $slip . ' days past baseline',
-                    $blocked > 0 => $blocked . ' task(s) currently blocked',
-                    $overdue > 0 => $overdue . ' open task(s) past planned deadline',
+                    $highRisks > 0 => $highRisks.' critical risk(s) identified (score ≥ 15)',
+                    $milestonesOverdue > 0 => $milestonesOverdue.' key milestone(s) overdue',
+                    $slip !== null && $slip > 14 => 'Schedule overrun of +'.$slip.' days past baseline',
+                    $blocked > 0 => $blocked.' task(s) currently blocked',
+                    $overdue > 0 => $overdue.' open task(s) past planned deadline',
                     default => 'Project status flagged as at risk',
                 };
 
@@ -269,22 +268,22 @@ final class WeeklyProjectReport extends Report
                 'status' => Support::statusLabel('project', $p->status),
                 'lead' => $leadName,
                 'health' => $health,
-                'progress' => $totalCount > 0 || $weight > 0 ? $progressPct . '%' : '0%',
-                'tasks' => $t ? ($doneCount . ' / ' . $totalCount) : '—',
+                'progress' => $totalCount > 0 || $weight > 0 ? $progressPct.'%' : '0%',
+                'tasks' => $t ? ($doneCount.' / '.$totalCount) : '—',
                 'done_period' => $t ? $donePeriodCount : '—',
                 'overdue' => $t ? $overdue : '—',
                 'blocked' => $t ? $blocked : '—',
-                'milestones' => $m ? ($milestonesDone . ' / ' . $milestonesTotal) : '—',
+                'milestones' => $m ? ($milestonesDone.' / '.$milestonesTotal) : '—',
                 'milestones_overdue' => $m ? $milestonesOverdue : '—',
                 'tickets' => $k ? (int) $k->open_tickets : ($tickets === null ? '—' : 0),
                 'risks' => $highRisks,
                 'scope' => $pendingScope,
                 'planned_end' => Support::date($p->planned_end_date),
-                'slip' => $slip === null ? '—' : ($slip > 0 ? '+' . $slip : (string) $slip),
+                'slip' => $slip === null ? '—' : ($slip > 0 ? '+'.$slip : (string) $slip),
             ];
         }
 
-        usort($rows, fn(array $a, array $b) => [$a['_order'], $a['project']['text']] <=> [$b['_order'], $b['project']['text']]);
+        usort($rows, fn (array $a, array $b) => [$a['_order'], $a['project']['text']] <=> [$b['_order'], $b['project']['text']]);
         $rows = array_map(function (array $row): array {
             unset($row['_order']);
 
@@ -360,30 +359,30 @@ final class WeeklyProjectReport extends Report
         $milestoneRows = [];
         foreach ($milestoneData['raw'] as $ms) {
             $p = $projectLookup->get((int) $ms->project_id);
-            if (!$p) {
+            if (! $p) {
                 continue;
             }
 
             $isDone = $ms->status === 'completed';
             $isCancelled = $ms->status === 'cancelled';
-            $isOverdue = !$isDone && !$isCancelled && $ms->due_date !== null && $ms->due_date < $today;
+            $isOverdue = ! $isDone && ! $isCancelled && $ms->due_date !== null && $ms->due_date < $today;
 
             $variance = '—';
             if ($ms->due_date !== null) {
                 if ($isDone && $ms->completed_at !== null) {
                     $completedDate = substr((string) $ms->completed_at, 0, 10);
                     $diff = Support::days($ms->due_date, $completedDate);
-                    $variance = $diff !== null && $diff > 0 ? '+' . $diff . 'd late' : 'On time';
-                } elseif (!$isDone && !$isCancelled) {
+                    $variance = $diff !== null && $diff > 0 ? '+'.$diff.'d late' : 'On time';
+                } elseif (! $isDone && ! $isCancelled) {
                     $diff = Support::days($ms->due_date, $today);
                     if ($diff !== null) {
-                        $variance = $diff > 0 ? '+' . $diff . 'd late' : abs($diff) . 'd remaining';
+                        $variance = $diff > 0 ? '+'.$diff.'d late' : abs($diff).'d remaining';
                     }
                 }
             }
 
             $milestoneRows[] = [
-                'project' => Support::link($p->project_number . ' · ' . $p->name, '/projects/' . $p->id),
+                'project' => Support::link($p->project_number.' · '.$p->name, '/projects/'.$p->id),
                 'milestone' => (string) $ms->title,
                 'status' => Support::statusLabel('milestone', $ms->status),
                 'due_date' => Support::date($ms->due_date),
@@ -411,17 +410,17 @@ final class WeeklyProjectReport extends Report
         $riskRows = [];
         foreach ($riskData['raw'] as $rk) {
             $p = $projectLookup->get((int) $rk->project_id);
-            if (!$p) {
+            if (! $p) {
                 continue;
             }
 
             $score = ((int) $rk->probability) * ((int) $rk->impact);
-            $isResolved = in_array($rk->status, ['closed', 'mitigated', 'accepted'], true);
-            $isOverdue = !$isResolved && $rk->target_resolution_date !== null && $rk->target_resolution_date < $today;
+            $isResolved = in_array($rk->status, Support::riskClosed(), true);
+            $isOverdue = ! $isResolved && $rk->target_resolution_date !== null && $rk->target_resolution_date < $today;
             $severity = $score >= 15 ? 'Critical' : ($score >= 8 ? 'Medium' : 'Low');
 
             $riskRows[] = [
-                'project' => Support::link($p->project_number . ' · ' . $p->name, '/projects/' . $p->id),
+                'project' => Support::link($p->project_number.' · '.$p->name, '/projects/'.$p->id),
                 'risk' => (string) $rk->title,
                 'category' => Support::humanize($rk->category),
                 'probability' => (int) $rk->probability,
@@ -457,12 +456,12 @@ final class WeeklyProjectReport extends Report
         $scopeRows = [];
         foreach ($scopeData['raw'] as $sc) {
             $p = $projectLookup->get((int) $sc->project_id);
-            if (!$p) {
+            if (! $p) {
                 continue;
             }
 
             $scopeRows[] = [
-                'project' => Support::link($p->project_number . ' · ' . $p->name, '/projects/' . $p->id),
+                'project' => Support::link($p->project_number.' · '.$p->name, '/projects/'.$p->id),
                 'change_request' => (string) $sc->title,
                 'status' => Support::statusLabel('scope_change', $sc->status),
                 'requested_by' => $people[(int) $sc->requested_by] ?? '—',
@@ -492,22 +491,22 @@ final class WeeklyProjectReport extends Report
         $delayRows = [];
         foreach ($taskDelayData['rows'] as $td) {
             $p = $projectLookup->get((int) $td->project_id);
-            if (!$p) {
+            if (! $p) {
                 continue;
             }
 
-            $isOverdue = !in_array($td->status, Support::taskClosed(), true) && $td->due_date !== null && $td->due_date < $today;
+            $isOverdue = ! in_array($td->status, Support::taskClosed(), true) && $td->due_date !== null && $td->due_date < $today;
             $overdueDays = $isOverdue ? Support::days($td->due_date, $today) : null;
-            $taskLink = Support::link($td->task_number . ' · ' . $td->title, '/tasks/' . $td->id);
+            $taskLink = Support::link($td->task_number.' · '.$td->title, '/tasks/'.$td->id);
 
             $delayRows[] = [
-                'project' => Support::link($p->project_number . ' · ' . $p->name, '/projects/' . $p->id),
+                'project' => Support::link($p->project_number.' · '.$p->name, '/projects/'.$p->id),
                 'task' => $taskLink,
                 'assignee' => $people[(int) $td->assignee_user_id] ?? '—',
                 'priority' => Support::humanize($td->priority),
                 'status' => Support::statusLabel('task', $td->status),
                 'due_date' => Support::date($td->due_date),
-                'days_overdue' => $overdueDays !== null && $overdueDays > 0 ? $overdueDays . 'd' : '—',
+                'days_overdue' => $overdueDays !== null && $overdueDays > 0 ? $overdueDays.'d' : '—',
                 'delay_reason' => (string) ($td->delay_reason ?: ($td->status === 'blocked' ? 'Task currently blocked' : 'Overdue task deadline')),
             ];
         }
@@ -547,12 +546,7 @@ final class WeeklyProjectReport extends Report
             $chartStatusPoints[] = [
                 'label' => Support::statusLabel('project', $st),
                 'value' => (float) $cnt,
-                'tone' => match ($st) {
-                    'completed' => 'good',
-                    'at_risk' => 'bad',
-                    'on_hold' => 'warn',
-                    default => 'neutral',
-                },
+                'tone' => Support::statusTone('project', (string) $st),
             ];
         }
         if ($chartStatusPoints !== []) {
@@ -581,19 +575,19 @@ final class WeeklyProjectReport extends Report
 
         // Chart 3: Tasks Completed vs Overdue Backlog by Project (Grouped)
         if ($chartProjectTasks !== []) {
-            usort($chartProjectTasks, fn($a, $b) => ($b['planned'] + $b['delivered']) <=> ($a['planned'] + $a['delivered']));
+            usort($chartProjectTasks, fn ($a, $b) => ($b['planned'] + $b['delivered']) <=> ($a['planned'] + $a['delivered']));
             $topTaskCharts = array_slice($chartProjectTasks, 0, 8);
             $r->groupedChart('Tasks completed vs overdue backlog by project', $topTaskCharts, ['Completed in Period', 'Overdue Backlog']);
         }
 
         // Chart 4: Schedule Slip by Project (Bar)
         if ($chartProjectSlips !== []) {
-            usort($chartProjectSlips, fn($a, $b) => $b['value'] <=> $a['value']);
+            usort($chartProjectSlips, fn ($a, $b) => $b['value'] <=> $a['value']);
             $topSlips = array_slice($chartProjectSlips, 0, 8);
             $r->chart('Schedule slip by project (days)', $topSlips, 'bar', 'days');
         }
 
-        $r->note('Reporting period: ' . $from . ' – ' . $to . '. Project health evaluates status, overdue milestones, schedule slip, and open risks (score ≥ 15). Overdue counts reflect active records as of today (' . $today . ').');
+        $r->note('Reporting period: '.$from.' – '.$to.'. Project health evaluates status, overdue milestones, schedule slip, and open risks (score ≥ 15). Overdue counts reflect active records as of today ('.$today.').');
 
         return $r;
     }
@@ -601,7 +595,7 @@ final class WeeklyProjectReport extends Report
     /** @param  list<int>  $ids */
     private function taskStats(ReportContext $ctx, array $ids, bool $allowed): ?Collection
     {
-        if (!$allowed || $ids === []) {
+        if (! $allowed || $ids === []) {
             return $allowed ? collect() : null;
         }
 
@@ -612,22 +606,22 @@ final class WeeklyProjectReport extends Report
             ->where('tasks.status', '<>', 'cancelled')
             ->selectRaw(
                 'tasks.project_id as project_id, count(*) as total, '
-                . "sum(case when tasks.status = 'completed' then 1 else 0 end) as done, "
-                . 'sum(tasks.progress_weight) as weight_total, '
-                . "sum(case when tasks.status = 'completed' then tasks.progress_weight else 0 end) as weight_done, "
-                . 'sum(case when tasks.completed_at >= ' . Support::q((string) $ctx->fromTs()) . ' and tasks.completed_at <= ' . Support::q((string) $ctx->toTs()) . ' then 1 else 0 end) as done_period, '
-                . "sum(case when tasks.status not in ({$closed}) and tasks.due_date < " . Support::q($ctx->todayDate()) . ' then 1 else 0 end) as overdue, '
-                . "sum(case when tasks.status = 'blocked' then 1 else 0 end) as blocked"
+                ."sum(case when tasks.status = 'completed' then 1 else 0 end) as done, "
+                .'sum(tasks.progress_weight) as weight_total, '
+                ."sum(case when tasks.status = 'completed' then tasks.progress_weight else 0 end) as weight_done, "
+                .'sum(case when tasks.completed_at >= '.Support::q((string) $ctx->fromTs()).' and tasks.completed_at <= '.Support::q((string) $ctx->toTs()).' then 1 else 0 end) as done_period, '
+                ."sum(case when tasks.status not in ({$closed}) and tasks.due_date < ".Support::q($ctx->todayDate()).' then 1 else 0 end) as overdue, '
+                ."sum(case when tasks.status = 'blocked' then 1 else 0 end) as blocked"
             )
             ->groupBy('tasks.project_id')
             ->get()
-            ->keyBy(fn($row) => (int) $row->project_id);
+            ->keyBy(fn ($row) => (int) $row->project_id);
     }
 
     /** @param  list<int>  $ids */
     private function prevPeriodTasksDone(ReportContext $ctx, array $ids, bool $allowed): int
     {
-        if (!$allowed || $ids === [] || !$ctx->hasPeriod()) {
+        if (! $allowed || $ids === [] || ! $ctx->hasPeriod()) {
             return 0;
         }
 
@@ -636,8 +630,8 @@ final class WeeklyProjectReport extends Report
             return 0;
         }
 
-        $prevFromTs = $prevPeriod[0]->format('Y-m-d') . ' 00:00:00';
-        $prevToTs = $prevPeriod[1]->format('Y-m-d') . ' 23:59:59';
+        $prevFromTs = $prevPeriod[0]->format('Y-m-d').' 00:00:00';
+        $prevToTs = $prevPeriod[1]->format('Y-m-d').' 23:59:59';
 
         return (int) $this->queries($ctx)->tasks()
             ->whereIn('tasks.project_id', $ids)
@@ -678,12 +672,12 @@ final class WeeklyProjectReport extends Report
             ->where('project_milestones.status', '<>', 'cancelled')
             ->selectRaw(
                 'project_milestones.project_id as project_id, count(*) as total, '
-                . "sum(case when project_milestones.status = 'completed' then 1 else 0 end) as done, "
-                . "sum(case when project_milestones.status not in ({$closed}) and project_milestones.due_date < " . Support::q($today) . ' then 1 else 0 end) as overdue'
+                ."sum(case when project_milestones.status = 'completed' then 1 else 0 end) as done, "
+                ."sum(case when project_milestones.status not in ({$closed}) and project_milestones.due_date < ".Support::q($today).' then 1 else 0 end) as overdue'
             )
             ->groupBy('project_milestones.project_id')
             ->get()
-            ->keyBy(fn($row) => (int) $row->project_id);
+            ->keyBy(fn ($row) => (int) $row->project_id);
 
         return ['stats' => $stats, 'raw' => $raw];
     }
@@ -700,11 +694,11 @@ final class WeeklyProjectReport extends Report
             ->whereNotIn('tickets.status', Support::ticketClosed())
             ->selectRaw(
                 'tickets.project_id as project_id, count(*) as open_tickets, '
-                . 'sum(case when tickets.severity in (' . Support::in(Support::highSeverity()) . ') then 1 else 0 end) as high'
+                .'sum(case when tickets.severity in ('.Support::in(Support::highSeverity()).') then 1 else 0 end) as high'
             )
             ->groupBy('tickets.project_id')
             ->get()
-            ->keyBy(fn($row) => (int) $row->project_id);
+            ->keyBy(fn ($row) => (int) $row->project_id);
     }
 
     /**
@@ -742,7 +736,7 @@ final class WeeklyProjectReport extends Report
             ->selectRaw("project_risks.project_id as project_id, sum(case when project_risks.probability * project_risks.impact >= {$threshold} then 1 else 0 end) as high")
             ->groupBy('project_risks.project_id')
             ->get()
-            ->keyBy(fn($row) => (int) $row->project_id);
+            ->keyBy(fn ($row) => (int) $row->project_id);
 
         $userIds = $raw->pluck('owner_user_id')->filter()->values();
 
@@ -781,7 +775,7 @@ final class WeeklyProjectReport extends Report
             ->selectRaw('project_scope_changes.project_id as project_id, count(*) as pending')
             ->groupBy('project_scope_changes.project_id')
             ->get()
-            ->keyBy(fn($row) => (int) $row->project_id);
+            ->keyBy(fn ($row) => (int) $row->project_id);
 
         $userIds = $raw->pluck('requested_by')->filter()->values();
 
@@ -800,7 +794,7 @@ final class WeeklyProjectReport extends Report
             ->whereIn('tasks.project_id', $ids)
             ->where(function ($w) use ($closed, $today): void {
                 $w->where('tasks.status', 'blocked')
-                    ->orWhereRaw("tasks.status not in ({$closed}) and tasks.due_date < " . Support::q($today))
+                    ->orWhereRaw("tasks.status not in ({$closed}) and tasks.due_date < ".Support::q($today))
                     ->orWhereNotNull('tasks.delay_reason');
             })
             ->select([
@@ -838,11 +832,11 @@ final class WeeklyProjectReport extends Report
         $tone = $direction === 'flat'
             ? 'neutral'
             : (($direction === 'up') !== $lowerIsBetter ? 'good' : 'bad');
-        $differenceLabel = ($difference > 0 ? '+' : '') . $difference . ($percentagePoints ? ' pp' : '');
+        $differenceLabel = ($difference > 0 ? '+' : '').$difference.($percentagePoints ? ' pp' : '');
         $percentChange = $previous == 0
             ? null
-            : (($difference > 0 ? '+' : '') . round($difference / abs($previous) * 100, 1) . '%');
-        $previousLabel = $percentagePoints ? round($previous) . '%' : $previous;
+            : (($difference > 0 ? '+' : '').round($difference / abs($previous) * 100, 1).'%');
+        $previousLabel = $percentagePoints ? round($previous).'%' : $previous;
 
         return [
             'previous' => $previousLabel,

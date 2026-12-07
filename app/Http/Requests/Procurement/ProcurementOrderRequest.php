@@ -27,6 +27,7 @@ class ProcurementOrderRequest extends FormRequest
             'terms' => ['nullable', 'string', 'max:2000'],
             'notes' => ['nullable', 'string', 'max:5000'],
             'items' => ['required', 'array', 'min:1'],
+            'items.*.inventory_item_id' => ['nullable', 'integer', 'exists:inventory_items,id'],
             'items.*.description' => ['required', 'string', 'max:500'],
             'items.*.quantity_ordered' => ['required', 'numeric', 'gt:0'],
             'items.*.unit_of_measure' => ['nullable', 'string', 'max:40'],
