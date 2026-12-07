@@ -1,7 +1,7 @@
 
-import { FormEvent, useEffect, useState } from 'react';
+import { FormEvent, useEffect, useRef, useState } from 'react';
 import { Link, useForm, usePage } from '@inertiajs/react';
-import { Loader2 } from 'lucide-react';
+import { CheckCircle2, Loader2 } from 'lucide-react';
 
 import { Button } from '@/components/shadcn/button';
 import {
@@ -22,6 +22,7 @@ import {
 } from '@/components/shadcn/select';
 import { Textarea } from '@/components/shadcn/textarea';
 import FormField from '@/components/ui/form-field';
+import ValidationSummary from '@/components/ui/validation-summary';
 
 type EmployeeData = {
     id: number;
@@ -312,6 +313,28 @@ function EmployeeFormBody({
         }
     }
 
+    // Confirmation: after a successful save show a short success panel, then close.
+    const [saved, setSaved] = useState(false);
+    const wasProcessing = useRef(false);
+
+    useEffect(() => {
+        if (wasProcessing.current && !form.processing && form.successful) {
+            wasProcessing.current = false;
+            setSaved(true);
+
+            const timer = window.setTimeout(() => {
+                setSaved(false);
+                onCancel();
+            }, 900);
+
+            return () => window.clearTimeout(timer);
+        }
+
+        wasProcessing.current = form.processing;
+        // onCancel intentionally omitted: it is recreated on every parent render,
+        // and re-running this effect would cancel the close timer.
+    }, [form.processing, form.successful]);
+
     const text = (
         key: keyof EmployeeFormData,
         label: string,
@@ -349,6 +372,21 @@ function EmployeeFormBody({
         </FormField>
     );
 
+    if (saved) {
+        return (
+            <div
+                className="flex flex-col items-center justify-center gap-3 px-7 py-16 text-center"
+                role="status"
+            >
+                <CheckCircle2 className="size-10 text-emerald-600" aria-hidden="true" />
+                <p className="text-base font-semibold text-foreground">
+                    {isCreate ? 'Employee created.' : 'Changes saved.'}
+                </p>
+                <p className="text-sm text-muted-foreground">Closing…</p>
+            </div>
+        );
+    }
+
     return (
         <form
             id="employee-form"
@@ -356,6 +394,12 @@ function EmployeeFormBody({
             noValidate
             className="flex min-h-0 flex-1 flex-col"
         >
+            {Object.values(form.errors).some(Boolean) && (
+                <div className="px-7 pt-6">
+                    <ValidationSummary errors={form.errors} />
+                </div>
+            )}
+
             <div className="grid flex-1 gap-5 overflow-y-auto px-7 py-6 sm:grid-cols-2">
                 {text('full_name', 'Full name', {
                     required: true,
