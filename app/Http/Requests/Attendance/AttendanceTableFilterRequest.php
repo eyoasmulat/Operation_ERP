@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Attendance;
 
+use App\Models\Lookup;
 use Illuminate\Foundation\Http\FormRequest;
 
 class AttendanceTableFilterRequest extends FormRequest
@@ -41,16 +42,43 @@ class AttendanceTableFilterRequest extends FormRequest
      */
     public function filters(): array
     {
-        $status = in_array($this->query('status'), (array) config('hr.attendance.statuses', []), true)
-            ? (string) $this->query('status')
+        $requestedStatus = $this->query('status');
+
+        $status = in_array(
+            $requestedStatus,
+            Lookup::valuesFor('attendance_statuses'),
+            true
+        )
+            ? (string) $requestedStatus
             : null;
 
         return [
-            'date' => preg_match('/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/', (string) $this->query('date')) ? (string) $this->query('date') : null,
-            'month' => preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', (string) $this->query('month')) ? (string) $this->query('month') : null,
-            'employee' => $this->filled('employee') ? (int) $this->query('employee') : null,
-            'unit' => $this->filled('unit') ? (int) $this->query('unit') : null,
-            'schedule' => $this->filled('schedule') ? (int) $this->query('schedule') : null,
+            'date' => preg_match(
+                '/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/',
+                (string) $this->query('date')
+            )
+                ? (string) $this->query('date')
+                : null,
+
+            'month' => preg_match(
+                '/^\d{4}-(0[1-9]|1[0-2])$/',
+                (string) $this->query('month')
+            )
+                ? (string) $this->query('month')
+                : null,
+
+            'employee' => $this->filled('employee')
+                ? (int) $this->query('employee')
+                : null,
+
+            'unit' => $this->filled('unit')
+                ? (int) $this->query('unit')
+                : null,
+
+            'schedule' => $this->filled('schedule')
+                ? (int) $this->query('schedule')
+                : null,
+
             'status' => $status,
         ];
     }

@@ -227,7 +227,11 @@ class EmployeeController extends AccessController
 
             'share_targets' => $canManageSharing ? [
                 'users' => User::query()
-                    ->activeWithAnyPermission(['employees.view'])
+                    ->whereNull('deactivated_at')
+                    ->where(function (Builder $query) {
+                        $query->whereNull('invited_at')
+                            ->orWhereNotNull('invitation_accepted_at');
+                    })
                     ->orderBy('name')
                     ->limit(500)
                     ->get(['id', 'name', 'email'])

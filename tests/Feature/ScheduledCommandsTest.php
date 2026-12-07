@@ -66,6 +66,7 @@ class ScheduledCommandsTest extends TestCase
         sort($registered);
 
         $this->assertSame([
+            'attendance:mark-absent',
             'audit:evaluate-alerts',
             'crm:check-lead-sla',
             'crm:dispatch-checklist-reminders',
@@ -82,6 +83,7 @@ class ScheduledCommandsTest extends TestCase
             'workflow:process-escalations',
         ], $registered);
 
+        $this->assertSame('* * * * *', $events['attendance:mark-absent']->expression);
         $this->assertSame('*/5 * * * *', $events['audit:evaluate-alerts']->expression);
         $this->assertSame('*/15 * * * *', $events['crm:check-lead-sla']->expression);
         $this->assertSame('0 7 * * *', $events['crm:dispatch-checklist-reminders']->expression);

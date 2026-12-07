@@ -43,7 +43,21 @@ class PermissionRegistryTest extends TestCase
         $critical = $registry->criticalNames();
         sort($critical);
 
-        $this->assertSame(['access_grants.manage', 'audit_alerts.manage', 'roles.assign', 'roles.manage_permissions', 'workflow.manage'], $critical);
+        $this->assertSame([
+            'access_grants.manage',
+            'audit_alerts.manage',
+            'payroll.approve',
+            'payroll.finalize',
+            'payroll.manage_components',
+            'payroll.manage_pension',
+            'payroll.manage_salaries',
+            'payroll.manage_tax',
+            'payroll.save',
+            'payroll.submit',
+            'roles.assign',
+            'roles.manage_permissions',
+            'workflow.manage',
+        ], $critical);
     }
 
     public function test_department_head_role_uses_scoped_organizational_unit_view(): void

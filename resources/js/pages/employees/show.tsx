@@ -313,10 +313,14 @@ export default function EmployeeShow() {
                     <>
                         {can.update && (
                             <Button
+                                type="button"
                                 variant="outline"
+                                size="icon"
                                 onClick={() => setEditOpen(true)}
+                                aria-label="Edit employee"
+                                title="Edit employee"
                             >
-                                <Pencil /> Edit
+                                <Pencil className="size-4" />
                             </Button>
                         )}
 
@@ -327,19 +331,24 @@ export default function EmployeeShow() {
                                         variant="outline"
                                         size="icon"
                                         aria-label="More actions"
+                                        title="More actions"
                                     >
-                                        <MoreHorizontal />
+                                        <MoreHorizontal className="size-4" />
                                     </Button>
                                 </DropdownMenuTrigger>
 
-                                <DropdownMenuContent align="end" className="w-48">
+                                <DropdownMenuContent
+                                    align="end"
+                                    className="w-48"
+                                >
                                     {can.delete && (
                                         <DropdownMenuItem
                                             onSelect={() =>
                                                 setArchiveOpen(true)
                                             }
                                         >
-                                            <Archive /> Archive
+                                            <Archive className="mr-2 size-4" />
+                                            Archive
                                         </DropdownMenuItem>
                                     )}
 
@@ -351,7 +360,8 @@ export default function EmployeeShow() {
                                                 )
                                             }
                                         >
-                                            <ArchiveRestore /> Restore
+                                            <ArchiveRestore className="mr-2 size-4" />
+                                            Restore
                                         </DropdownMenuItem>
                                     )}
                                 </DropdownMenuContent>

@@ -49,6 +49,7 @@ import {
     UserCog,
     Users,
     Video,
+    Wallet,
     Workflow,
     X,
     type LucideIcon,
@@ -766,150 +767,231 @@ function SidebarNav({
         },
     ];
 
-    const hr: NavItem[] = [
+const hr: NavItem[] = [
+    {
+        href: '/employees',
+        label: 'Employees',
+        icon: Users,
+        show: can('employees.view'),
+        match: (p) => p.startsWith('/employees'),
+    },
+    {
+        href: '/hr/job-titles',
+        label: 'Job Titles',
+        icon: Briefcase,
+        show:
+            can('employees.view') ||
+            can('employees.manage_settings'),
+        match: (p) => p.startsWith('/hr/job-titles'),
+    },
+    {
+        href: '/leave',
+        label: 'Leave',
+        icon: CalendarDays,
+        show:
+            can('leave.view') ||
+            can('leave.manage') ||
+            can('leave.manage_settings'),
+        match: (p) => p.startsWith('/leave'),
+        children: [
+            {
+                href: '/leave',
+                label: 'Leave',
+                show: can('leave.view') || can('leave.manage'),
+                exact: true,
+            },
+            {
+                href: '/leave/types',
+                label: 'Leave types',
+                show: can('leave.manage_settings'),
+            },
+            {
+                href: '/leave/holidays',
+                label: 'Company holidays',
+                show: can('leave.manage_settings'),
+            },
+        ],
+    },
+    {
+        href: '/attendance',
+        label: 'Attendance',
+        icon: Clock,
+        show:
+            can('attendance.view') ||
+            can('attendance.record') ||
+            can('attendance.manage') ||
+            can('attendance.manage_settings'),
+        match: (p) => p.startsWith('/attendance'),
+        children: [
+            {
+                href: '/attendance',
+                label: 'Records',
+                show:
+                    can('attendance.view') ||
+                    can('attendance.record') ||
+                    can('attendance.manage'),
+                exact: true,
+            },
+            {
+                href: '/attendance/work-schedules',
+                label: 'Work schedules',
+                show: can('attendance.manage_settings'),
+            },
+            {
+                href: '/attendance/corrections',
+                label: 'Correction requests',
+                show:
+                    can('attendance.view') ||
+                    can('attendance.manage'),
+            },
+            {
+                href: '/attendance/statuses',
+                label: 'Attendance statuses',
+                show: can('attendance.manage_settings'),
+            },
+        ],
+    },
+    {
+        href: '/performance',
+        label: 'Performance',
+        icon: Award,
+        show:
+            can('performance.view') ||
+            can('performance.create') ||
+            can('performance.update') ||
+            can('performance.approve') ||
+            can('performance.configure') ||
+            can('performance.feedback') ||
+            can('performance.manage_settings'),
+        match: (p) => p.startsWith('/performance'),
+        children: [
+            {
+                href: '/performance/reviews',
+                label: 'Reviews',
+                show: can('performance.view'),
+            },
+            {
+                href: '/performance/me',
+                label: 'My performance',
+                show: can('performance.view'),
+            },
+            {
+                href: '/performance/team',
+                label: 'My team',
+                show: can('performance.view'),
+            },
+            {
+                href: '/performance/goals',
+                label: 'Goals',
+                show:
+                    can('performance.view') ||
+                    can('performance.create') ||
+                    can('performance.update'),
+            },
+            {
+                href: '/performance/feedback',
+                label: 'Feedback',
+                show:
+                    can('performance.view') ||
+                    can('performance.feedback'),
+            },
+            {
+                href: '/performance/development',
+                label: 'Development',
+                show: can('performance.view'),
+            },
+            {
+                href: '/performance/reports',
+                label: 'Reports',
+                show: can('performance.view'),
+            },
+            {
+                href: '/performance/cycles',
+                label: 'Cycles',
+                show:
+                    can('performance.view') ||
+                    can('performance.configure'),
+            },
+            {
+                href: '/performance/criteria',
+                label: 'Criteria',
+                show:
+                    can('performance.view') ||
+                    can('performance.configure'),
+            },
+        ],
+    },
+    {
+        href: '/employees/lifecycle-templates',
+        label: 'Lifecycle checklists',
+        icon: ListChecks,
+        show:
+            can('employees.view') ||
+            can('employees.manage_settings'),
+        match: (p) => p.startsWith('/employees/lifecycle-templates'),
+    },
         {
-            href: '/employees',
-            label: 'Employees',
-            icon: Users,
-            show: can('employees.view'),
-            match: (p) =>
-                p === '/employees' ||
-                (p.startsWith('/employees/') &&
-                    !p.startsWith('/employees/lifecycle-templates')),
+        href: '/hr/payroll',
+        label: 'Payroll',
+        icon: Wallet,
+        show: can('payroll.view'),
+        match: (p) => p.startsWith('/hr/payroll'),
+        children: [
+            {
+                href: '/hr/payroll/employee-salaries',
+                label: 'Employee Salaries',
+                show: can('payroll.view'),
+            },
+            {
+                href: '/hr/payroll/salary-components',
+                label: 'Salary Components',
+                show: can('payroll.view'),
+            },
+             {
+            href: '/hr/payroll/employee-salary-components',
+            label: 'Employee Salary Components',
+            show: can('payroll.view'),
         },
         {
-            href: '/hr/job-titles',
-            label: 'Job Titles',
-            icon: Briefcase,
-            show: can('employees.view') || can('employees.manage_settings'),
-            match: (p) => p.startsWith('/hr/job-titles'),
-        },
-        {
-            href: '/leave',
-            label: 'Leave',
-            icon: CalendarDays,
-            show: can('leave.view'),
-            match: (p) => p.startsWith('/leave'),
-            children: [
-                { href: '/leave', label: 'Leave', show: true, exact: true },
-                {
-                    href: '/leave/types',
-                    label: 'Leave types',
-                    show:
-                        can('leave.manage_types') ||
-                        can('leave.manage_settings'),
-                },
-                {
-                    href: '/leave/holidays',
-                    label: 'Company holidays',
-                    show:
-                        can('leave.manage_types') ||
-                        can('leave.manage_settings'),
-                },
-            ],
-        },
-        {
-            href: '/attendance',
-            label: 'Attendance',
-            icon: Clock,
-            show: can('attendance.view'),
-            match: (p) => p.startsWith('/attendance'),
-            children: [
-                {
-                    href: '/attendance',
-                    label: 'Records',
-                    show: true,
-                    exact: true,
-                },
-                {
-                    href: '/attendance/schedules',
-                    label: 'Work schedules',
-                    show:
-                        can('attendance.manage_schedules') ||
-                        can('attendance.manage_settings'),
-                },
-                {
-                    href: '/attendance/corrections',
-                    label: 'Correction requests',
-                    show:
-                        can('attendance.manage') ||
-                        can('attendance.manage_settings'),
-                },
-                {
-                    href: '/attendance/statuses',
-                    label: 'Attendance statuses',
-                    show:
-                        can('attendance.manage_settings') ||
-                        can('attendance.manage'),
-                },
-            ],
-        },
-        {
-            href: '/performance',
-            label: 'Performance',
-            icon: Award,
-            show: can('performance.view'),
-            match: (p) => p.startsWith('/performance'),
-            children: [
-                {
-                    href: '/performance',
-                    label: 'Reviews',
-                    show: can('performance.view'),
-                    exact: true,
-                },
-                {
-                    href: '/performance/me',
-                    label: 'My performance',
-                    show: can('performance.view'),
-                },
-                {
-                    href: '/performance/team',
-                    label: 'My team',
-                    show: can('performance.view'),
-                },
-                {
-                    href: '/performance/goals',
-                    label: 'Goals',
-                    show: can('performance.view'),
-                },
-                {
-                    href: '/performance/feedback',
-                    label: 'Feedback',
-                    show: can('performance.view'),
-                },
-                {
-                    href: '/performance/development',
-                    label: 'Development',
-                    show: can('performance.view'),
-                },
-                {
-                    href: '/performance/reports',
-                    label: 'Reports',
-                    show: can('performance.view'),
-                },
-                {
-                    href: '/performance/cycles',
-                    label: 'Cycles',
-                    show:
-                        can('performance.manage_settings') ||
-                        can('performance.configure'),
-                },
-                {
-                    href: '/performance/criteria',
-                    label: 'Criteria',
-                    show:
-                        can('performance.manage_settings') ||
-                        can('performance.configure'),
-                },
-            ],
-        },
-        {
-            href: '/employees/lifecycle-templates',
-            label: 'Lifecycle checklists',
-            icon: ClipboardList,
-            show: can('employees.manage_lifecycle_templates'),
-        },
-    ];
+    href: '/hr/payroll/calculation-bases',
+    label: 'Calculation Bases',
+    show: can('payroll.view'),
+},
+            {
+    href: '/hr/payroll/component-names',
+    label: 'Component Names & Codes',
+    show: can('payroll.view'),
+},
+{
+    label: 'Statutory Configuration',
+    href: '/hr/payroll/statutory-configuration',
+    show: can('payroll.view'),
+},
+{
+    label: 'Payroll Preview',
+    href: '/hr/payroll/preview',
+    show: can('payroll.view'),
+},
+
+{
+    label: 'Payroll Approvals',
+    href: '/hr/payroll/approvals',
+    show: can('payroll.approve') || can('payroll.finalize'),
+},
+{
+    label: 'Payroll History',
+    href: '/hr/payroll/history',
+    show: can('payroll.view'),
+},
+ {
+        href: '/hr/payroll/monthly',
+        label: 'Monthly Payroll',
+        show: can('payroll.view'),
+    },
+        ],
+    },
+];
+
 
     const crm: NavItem[] = [
         {
@@ -1975,7 +2057,7 @@ function SidebarNav({
                             id: `${section.label}::${item.label}::${child.href}`,
                             href: child.href,
                             label: child.label,
-                            context: `${section.label} › ${item.label}`,
+                            context: `${section.label} â€º ${item.label}`,
                             icon: item.icon,
                             isActive: isItemCurrent(child, path),
                         });
