@@ -331,9 +331,11 @@ export function TaskList({
 /** White KPI dashboard card with blue accents. */
 export function KpiCard({
     metric,
+    flashed = false,
 }: {
     metric: DashboardMetric;
     hero?: boolean;
+    flashed?: boolean;
 }) {
     const Icon = groupIcons[metric.group] ?? BarChart3;
 
@@ -348,7 +350,10 @@ export function KpiCard({
         <Link
             href={metric.href}
             title={description ?? undefined}
-            className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:border-blue-300 hover:shadow-md"
+            className={cn(
+                'group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:border-blue-300 hover:shadow-md',
+                flashed && 'border-blue-400 bg-blue-50/40 ring-2 ring-blue-400/60',
+            )}
         >
             {/* Top blue accent line */}
             <span
@@ -418,12 +423,15 @@ export function KpiCard({
 }
 
 /** Compact chip used for metrics that are not featured. */
-export function MetricChip({ metric }: { metric: DashboardMetric }) {
+export function MetricChip({ metric, flashed = false }: { metric: DashboardMetric; flashed?: boolean }) {
     return (
         <Link
             href={metric.href}
             title={metric.hint ?? undefined}
-            className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm shadow-sm transition-all hover:border-blue-300 hover:bg-blue-50/50"
+            className={cn(
+                'flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm shadow-sm transition-all hover:border-blue-300 hover:bg-blue-50/50',
+                flashed && 'border-blue-400 bg-blue-50/40 ring-2 ring-blue-400/60',
+            )}
         >
             <span className="truncate text-xs font-semibold text-slate-600">
                 {metric.label}

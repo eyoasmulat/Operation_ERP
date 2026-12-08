@@ -64,6 +64,7 @@ type Commitment = {
     submitted_at: string | null;
     review_notes: string | null;
     reviewed_at: string | null;
+    reviewed_by?: string | null;
     variance_reason: string | null;
     amendment_note: string | null;
     carried_from_commitment_id: number | null;
@@ -92,6 +93,12 @@ export type PageProps = {
         project: { id: number; label: string } | null;
         owner: string | null;
         reviewer: string | null;
+        latest_decision?: {
+            action: 'approved' | 'returned' | 'cancelled';
+            by: string | null;
+            at: string | null;
+            reason: string | null;
+        } | null;
         capacity_hours_per_assignee: string | number | null;
         status: string;
         status_label: string;
@@ -584,6 +591,42 @@ export default function WeeklyPlanShow() {
                 onTabChange={setTab}
             />
 
+            {/* Plan Approval / Rejection Audit Banner directly on the UI */}
+            {plan.latest_decision && (
+                <div
+                    className={cn(
+                        'flex flex-wrap items-center justify-between gap-2 rounded-xl border px-4 py-3 text-xs shadow-2xs',
+                        plan.latest_decision.action === 'approved'
+                            ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+                            : plan.latest_decision.action === 'returned'
+                              ? 'border-amber-200 bg-amber-50 text-amber-950'
+                              : 'border-rose-200 bg-rose-50 text-rose-900',
+                    )}
+                >
+                    <div className="flex flex-wrap items-center gap-2">
+                        {plan.latest_decision.action === 'approved' ? (
+                            <CheckCircle2 className="size-4 shrink-0 text-emerald-600" />
+                        ) : (
+                            <AlertCircle className="size-4 shrink-0 text-amber-600" />
+                        )}
+                        <span>
+                            <strong>
+                                {plan.latest_decision.action === 'approved'
+                                    ? 'Plan Approved'
+                                    : plan.latest_decision.action === 'returned'
+                                      ? 'Plan Returned / Rejected'
+                                      : 'Plan Cancelled'}
+                            </strong>
+                            {plan.latest_decision.by && <> by <strong>{plan.latest_decision.by}</strong></>}
+                            {plan.latest_decision.at && <> · <span className="opacity-80">{plan.latest_decision.at}</span></>}
+                        </span>
+                        {plan.latest_decision.reason && (
+                            <span className="italic opacity-90">— “{plan.latest_decision.reason}”</span>
+                        )}
+                    </div>
+                </div>
+            )}
+
             {/* Overall Weekly Deliverables Banner (Shown at top for all users) */}
             {plan.expected_weekly_deliverables && (
                 <div className="rounded-xl border border-primary/20 bg-primary/5 p-4 shadow-xs">
@@ -891,12 +934,38 @@ export default function WeeklyPlanShow() {
                                                                         </div>
                                                                     )}
 
-                                                                    {/* Review Notes / Feedback */}
-                                                                    {c.review_notes && (
-                                                                        <p className="text-xs text-brand-amber-ink font-medium">
-                                                                            Manager Feedback: {c.review_notes}
-                                                                        </p>
-                                                                    )}
+                                                                    {/* Review Audit & Feedback */}
+                                                                    {(c.reviewed_by || c.reviewed_at || c.review_notes) &&
+                                                                        (c.status === 'approved' ||
+                                                                            c.status === 'returned' ||
+                                                                            Boolean(c.review_notes)) && (
+                                                                            <div
+                                                                                className={
+                                                                                    c.status === 'approved'
+                                                                                        ? 'rounded-lg border border-emerald-200 bg-emerald-50/70 px-2.5 py-1.5 text-xs text-emerald-700'
+                                                                                        : 'rounded-lg border border-amber-200 bg-amber-50/70 px-2.5 py-1.5 text-xs text-amber-800'
+                                                                                }
+                                                                            >
+                                                                                {(c.reviewed_by || c.reviewed_at) && (
+                                                                                    <p className="font-medium">
+                                                                                        {c.status === 'approved' ? 'Approved' : 'Returned'}
+                                                                                        {c.reviewed_by ? ` by ${c.reviewed_by}` : ''}
+                                                                                        {c.reviewed_at ? ` · ${c.reviewed_at}` : ''}
+                                                                                    </p>
+                                                                                )}
+                                                                                {c.review_notes && (
+                                                                                    <p
+                                                                                        className={
+                                                                                            c.reviewed_by || c.reviewed_at
+                                                                                                ? 'mt-0.5'
+                                                                                                : 'font-medium'
+                                                                                        }
+                                                                                    >
+                                                                                        Manager Feedback: {c.review_notes}
+                                                                                    </p>
+                                                                                )}
+                                                                            </div>
+                                                                        )}
                                                                 </div>
                                                             </div>
 

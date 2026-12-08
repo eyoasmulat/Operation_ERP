@@ -675,4 +675,124 @@ class ProjectTaskEscalationTest extends TestCase
         $this->actingAs($opsManager)->get('/employees')->assertForbidden();
         $this->actingAs($opsManager)->get('/crm/leads')->assertForbidden();
     }
+
+    public function test_operations_command_radar_defaults_to_present_week_and_supports_date_filtering(): void
+    {
+        $this->travelTo('2026-12-08 10:00:00');
+
+        $opsManager = $this->userWithPermissions(['projects.review_escalations'], DataScope::All);
+        $project = Project::factory()->create([
+            'organizational_unit_id' => $this->opsUnit->id,
+            'status' => 'active',
+        ]);
+
+        // Task due this week (2026-12-07..2026-12-13)
+        Task::factory()->create([
+            'project_id' => $project->id,
+            'organizational_unit_id' => $this->opsUnit->id,
+            'status' => 'blocked',
+            'due_date' => '2026-12-09',
+        ]);
+
+        // Task due last week (2026-12-02)
+        $lastWeekTask = Task::factory()->create([
+            'project_id' => $project->id,
+            'organizational_unit_id' => $this->opsUnit->id,
+            'status' => 'blocked',
+            'due_date' => '2026-12-02',
+        ]);
+        $lastWeekTask->forceFill(['created_at' => '2026-12-02 10:00:00'])->save();
+
+        $this->actingAs($opsManager)
+            ->get('/operations/command')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('operations/command')
+                ->where('filters.date_from', '2026-12-07')
+                ->where('filters.date_to', '2026-12-13')
+                ->where('radar.summary.overdue_or_blocked_tasks', 1));
+
+        // Explicit custom range picks up last week's task
+        $this->actingAs($opsManager)
+            ->get('/operations/command?date_from=2026-12-01&date_to=2026-12-05')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('filters.date_from', '2026-12-01')
+                ->where('filters.date_to', '2026-12-05')
+                ->where('radar.summary.overdue_or_blocked_tasks', 1));
+
+        // Clearing dates shows all tasks
+        $this->actingAs($opsManager)
+            ->get('/operations/command?date_from=&date_to=')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('filters.date_from', '')
+                ->where('filters.date_to', '')
+                ->where('radar.summary.overdue_or_blocked_tasks', 2));
+    }
+
+    public function test_operations_monitoring_board_defaults_to_present_week_and_supports_date_filtering(): void
+    {
+        $this->travelTo('2026-12-08 10:00:00');
+
+        $opsManager = $this->userWithPermissions(['projects.review_escalations'], DataScope::All);
+        $project = Project::factory()->create([
+            'organizational_unit_id' => $this->opsUnit->id,
+            'status' => 'active',
+        ]);
+
+        ProjectTaskEscalation::query()->create([
+            'escalation_number' => 'MON-THIS-WEEK',
+            'project_id' => $project->id,
+            'submitted_by' => $opsManager->id,
+            'curated_title' => 'This week monitoring item',
+            'urgency' => 'normal',
+            'status' => ProjectTaskEscalation::STATUS_SUBMITTED,
+        ]);
+
+        $lastWeek = ProjectTaskEscalation::query()->create([
+            'escalation_number' => 'MON-LAST-WEEK',
+            'project_id' => $project->id,
+            'submitted_by' => $opsManager->id,
+            'curated_title' => 'Last week monitoring item',
+            'urgency' => 'normal',
+            'status' => ProjectTaskEscalation::STATUS_SUBMITTED,
+        ]);
+        $lastWeek->forceFill(['created_at' => '2026-12-02 10:00:00'])->save();
+
+        // Default page & DataTable show only present week (2026-12-07..2026-12-13)
+        $this->actingAs($opsManager)
+            ->get('/projects/escalations')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('projects/escalations/index')
+                ->where('filters.date_from', '2026-12-07')
+                ->where('filters.date_to', '2026-12-13')
+                ->where('counts.submitted', 1));
+
+        $this->actingAs($opsManager)
+            ->getJson('/projects/escalations/data?draw=1&start=0&length=25')
+            ->assertOk()
+            ->assertJsonPath('recordsTotal', 1);
+
+        // Custom range for last week
+        $this->actingAs($opsManager)
+            ->getJson('/projects/escalations/data?draw=1&start=0&length=25&date_from=2026-12-01&date_to=2026-12-05')
+            ->assertOk()
+            ->assertJsonPath('recordsTotal', 1);
+
+        // Clearing dates shows all items
+        $this->actingAs($opsManager)
+            ->get('/projects/escalations?date_from=&date_to=')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('filters.date_from', '')
+                ->where('filters.date_to', '')
+                ->where('counts.submitted', 2));
+
+        $this->actingAs($opsManager)
+            ->getJson('/projects/escalations/data?draw=1&start=0&length=25&date_from=&date_to=')
+            ->assertOk()
+            ->assertJsonPath('recordsTotal', 2);
+    }
 }

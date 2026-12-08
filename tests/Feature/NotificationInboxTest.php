@@ -114,4 +114,33 @@ class NotificationInboxTest extends TestCase
             return $notification->channels === ['database'];
         });
     }
+
+    public function test_pulse_endpoint_returns_live_unread_count_and_latest_id_scoped_to_viewer(): void
+    {
+        $this->getJson(route('notifications.pulse'))->assertUnauthorized();
+
+        $user = User::factory()->create();
+        $other = User::factory()->create();
+
+        $other->notifyNow(new OperationalAlert('task.assigned', 'Other', 'Body', channels: ['database']));
+
+        $this->actingAs($user)
+            ->getJson(route('notifications.pulse'))
+            ->assertOk()
+            ->assertExactJson([
+                'unread_count' => 0,
+                'latest_id' => null,
+            ]);
+
+        $user->notifyNow(new OperationalAlert('task.assigned', 'Mine', 'Body', channels: ['database']));
+        $latestId = $user->fresh()->notifications()->latest()->value('id');
+
+        $this->actingAs($user)
+            ->getJson(route('notifications.pulse'))
+            ->assertOk()
+            ->assertExactJson([
+                'unread_count' => 1,
+                'latest_id' => $latestId,
+            ]);
+    }
 }

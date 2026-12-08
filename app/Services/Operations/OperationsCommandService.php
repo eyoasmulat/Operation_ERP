@@ -33,8 +33,12 @@ final class OperationsCommandService
      *
      * @return array<string, mixed>
      */
-    public function buildRadar(User $actor, ?int $filterUnitId = null): array
-    {
+    public function buildRadar(
+        User $actor,
+        ?int $filterUnitId = null,
+        ?string $dateFrom = null,
+        ?string $dateTo = null,
+    ): array {
         $reach = $this->resolver->reach($actor, 'projects.review_escalations');
         $today = now()->toDateString();
         $closedTaskStatuses = (array) config('tasks.statuses.closed', ['completed', 'cancelled']);
@@ -67,18 +71,22 @@ final class OperationsCommandService
             ->all();
 
         // 1. Overdue & Blocked Tasks grouped by Team/Department
+        $exceptionTasksQuery = Task::query()
+            ->with(['project:id,project_number,name,organizational_unit_id', 'project.organizationalUnit:id,name', 'assignee:id,name'])
+            ->whereIn('project_id', $scopedProjectIds)
+            ->whereNotIn('status', $closedTaskStatuses)
+            ->where(function (Builder $q) use ($today): void {
+                $q->where('status', 'blocked')
+                    ->orWhere(function (Builder $d) use ($today): void {
+                        $d->whereNotNull('due_date')->whereDate('due_date', '<', $today);
+                    });
+            });
+
+        $this->applyDateFilter($exceptionTasksQuery, 'tasks.due_date', 'tasks.created_at', $dateFrom, $dateTo);
+
         $exceptionTasks = $scopedProjectIds === []
             ? collect()
-            : Task::query()
-                ->with(['project:id,project_number,name,organizational_unit_id', 'project.organizationalUnit:id,name', 'assignee:id,name'])
-                ->whereIn('project_id', $scopedProjectIds)
-                ->whereNotIn('status', $closedTaskStatuses)
-                ->where(function (Builder $q) use ($today): void {
-                    $q->where('status', 'blocked')
-                        ->orWhere(function (Builder $d) use ($today): void {
-                            $d->whereNotNull('due_date')->whereDate('due_date', '<', $today);
-                        });
-                })
+            : $exceptionTasksQuery
                 ->orderByRaw("CASE status WHEN 'blocked' THEN 1 ELSE 2 END")
                 ->orderBy('due_date')
                 ->limit(100)
@@ -118,6 +126,7 @@ final class OperationsCommandService
             ->with(['organizationalUnit:id,name', 'lead:id,name', 'owner:id,name'])
             ->whereNotIn('projects.status', $closedProjectStatuses);
         $this->dashboardQueries->constrainProjectsAtRisk($atRiskQuery);
+        $this->applyDateFilter($atRiskQuery, 'projects.created_at', null, $dateFrom, $dateTo);
 
         $projectsAtRisk = $atRiskQuery
             ->orderBy('projects.planned_end_date')
@@ -143,6 +152,7 @@ final class OperationsCommandService
         if ($filterUnitId !== null) {
             $monitoredQuery->whereHas('project', fn (Builder $p) => $p->where('organizational_unit_id', $filterUnitId));
         }
+        $this->applyDateFilter($monitoredQuery, 'project_task_escalations.created_at', null, $dateFrom, $dateTo);
 
         $waitingMonitoringCount = (clone $monitoredQuery)
             ->where('status', ProjectTaskEscalation::STATUS_SUBMITTED)
@@ -157,12 +167,15 @@ final class OperationsCommandService
             ->pluck('id')
             ->all();
 
+        $questionsQuery = ProjectMonitoringQuestion::query()
+            ->with(['escalation:id,escalation_number,curated_title,project_id', 'escalation.project:id,name,organizational_unit_id', 'escalation.project.organizationalUnit:id,name', 'asker:id,name'])
+            ->whereIn('escalation_id', $activeMonitoredIds)
+            ->whereNull('answered_at');
+        $this->applyDateFilter($questionsQuery, 'project_monitoring_questions.created_at', null, $dateFrom, $dateTo);
+
         $unansweredQuestions = $activeMonitoredIds === []
             ? collect()
-            : ProjectMonitoringQuestion::query()
-                ->with(['escalation:id,escalation_number,curated_title,project_id', 'escalation.project:id,name,organizational_unit_id', 'escalation.project.organizationalUnit:id,name', 'asker:id,name'])
-                ->whereIn('escalation_id', $activeMonitoredIds)
-                ->whereNull('answered_at')
+            : $questionsQuery
                 ->orderBy('created_at')
                 ->limit(15)
                 ->get()
@@ -182,6 +195,8 @@ final class OperationsCommandService
             ? 0
             : WeeklyPlan::query()
                 ->where('status', 'submitted')
+                ->when($dateFrom !== null, fn (Builder $q) => $q->whereDate('period_end', '>=', $dateFrom))
+                ->when($dateTo !== null, fn (Builder $q) => $q->whereDate('period_start', '<=', $dateTo))
                 ->where(function (Builder $q) use ($scopedProjectIds, $unitIds, $filterUnitId): void {
                     $q->whereIn('project_id', $scopedProjectIds);
                     if ($filterUnitId !== null) {
@@ -195,7 +210,7 @@ final class OperationsCommandService
         // 4. Employee Workload Balance across scoped projects
         $workload = [];
         if ($scopedProjectIds !== []) {
-            $loadRows = Task::query()
+            $loadQuery = Task::query()
                 ->select([
                     'assignee_user_id',
                     DB::raw('COUNT(*) as open_count'),
@@ -205,7 +220,10 @@ final class OperationsCommandService
                 ->addBinding($today, 'select')
                 ->whereIn('project_id', $scopedProjectIds)
                 ->whereNotNull('assignee_user_id')
-                ->whereNotIn('status', $closedTaskStatuses)
+                ->whereNotIn('status', $closedTaskStatuses);
+            $this->applyDateFilter($loadQuery, 'tasks.due_date', 'tasks.created_at', $dateFrom, $dateTo);
+
+            $loadRows = $loadQuery
                 ->groupBy('assignee_user_id')
                 ->orderByDesc('overdue_count')
                 ->orderByDesc('open_count')
@@ -248,5 +266,41 @@ final class OperationsCommandService
             'workload' => $workload,
             'units' => $units,
         ];
+    }
+
+    /**
+     * @template TModel of \Illuminate\Database\Eloquent\Model
+     *
+     * @param  Builder<TModel>  $query
+     */
+    private function applyDateFilter(
+        Builder $query,
+        string $primaryColumn,
+        ?string $secondaryColumn,
+        ?string $dateFrom,
+        ?string $dateTo,
+    ): void {
+        if ($dateFrom === null && $dateTo === null) {
+            return;
+        }
+
+        $constrainColumn = static function (Builder $q, string $column) use ($dateFrom, $dateTo): void {
+            if ($dateFrom !== null) {
+                $q->whereDate($column, '>=', $dateFrom);
+            }
+            if ($dateTo !== null) {
+                $q->whereDate($column, '<=', $dateTo);
+            }
+        };
+
+        if ($secondaryColumn === null) {
+            $constrainColumn($query, $primaryColumn);
+
+            return;
+        }
+
+        $query->where(fn (Builder $q) => $q
+            ->where(fn (Builder $p) => $constrainColumn($p, $primaryColumn))
+            ->orWhere(fn (Builder $s) => $constrainColumn($s, $secondaryColumn)));
     }
 }

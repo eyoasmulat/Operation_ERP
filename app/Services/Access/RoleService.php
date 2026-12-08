@@ -483,6 +483,8 @@ final class RoleService
 
             $grant->forceFill(['revoked_at' => now(), 'revoked_by' => $actor?->getKey()])->save();
 
+            $this->revokeRoleFromAffectedUnitMembers($grant);
+
             $this->record('unit_role.revoked', $actor, $grant, [
                 'organizational_unit_id' => $grant->organizational_unit_id,
                 'role_id' => $grant->role_id,
@@ -490,6 +492,82 @@ final class RoleService
 
             return $grant;
         });
+    }
+
+    /**
+     * Remove the revoked unit role from member-level assignments in affected units
+     * (unless another active unit grant still covers that unit).
+     */
+    private function revokeRoleFromAffectedUnitMembers(OrganizationalUnitRole $grant): void
+    {
+        $unitId = (int) $grant->organizational_unit_id;
+        $candidateUnitIds = $grant->include_descendants
+            ? OrganizationalUnit::expandWithDescendants([$unitId])
+            : [$unitId];
+
+        $otherActiveGrants = OrganizationalUnitRole::query()
+            ->active()
+            ->where('role_id', $grant->role_id)
+            ->where('id', '!=', $grant->getKey())
+            ->get(['organizational_unit_id', 'include_descendants']);
+
+        $stillCoveredUnitIds = [];
+        foreach ($otherActiveGrants as $other) {
+            $otherUnitId = (int) $other->organizational_unit_id;
+            if ($other->include_descendants) {
+                array_push($stillCoveredUnitIds, ...OrganizationalUnit::expandWithDescendants([$otherUnitId]));
+            } else {
+                $stillCoveredUnitIds[] = $otherUnitId;
+            }
+        }
+
+        $affectedUnitIds = array_values(array_diff($candidateUnitIds, array_unique($stillCoveredUnitIds)));
+        if ($affectedUnitIds === []) {
+            return;
+        }
+
+        $affectedMemberships = DB::table('organizational_membership_roles as omr')
+            ->join('organizational_memberships as om', 'om.id', '=', 'omr.organizational_membership_id')
+            ->whereIn('om.organizational_unit_id', $affectedUnitIds)
+            ->where('omr.role_id', $grant->role_id)
+            ->get(['omr.id as omr_id', 'om.employee_profile_id']);
+
+        if ($affectedMemberships->isEmpty()) {
+            return;
+        }
+
+        DB::table('organizational_membership_roles')
+            ->whereIn('id', $affectedMemberships->pluck('omr_id')->all())
+            ->delete();
+
+        $role = Role::query()->find($grant->role_id);
+        if ($role === null) {
+            return;
+        }
+
+        $employeeIds = $affectedMemberships->pluck('employee_profile_id')->unique()->values()->all();
+        $employeesWithRemainingRole = DB::table('organizational_membership_roles as omr')
+            ->join('organizational_memberships as om', 'om.id', '=', 'omr.organizational_membership_id')
+            ->whereIn('om.employee_profile_id', $employeeIds)
+            ->whereNull('om.ended_at')
+            ->where('omr.role_id', $grant->role_id)
+            ->pluck('om.employee_profile_id')
+            ->all();
+
+        $employeesToStrip = array_values(array_diff($employeeIds, $employeesWithRemainingRole));
+        if ($employeesToStrip === []) {
+            return;
+        }
+
+        $users = User::query()
+            ->whereHas('employeeProfile', fn ($q) => $q->whereIn('id', $employeesToStrip))
+            ->get();
+
+        foreach ($users as $user) {
+            if ($user->hasRole($role)) {
+                $user->removeRole($role);
+            }
+        }
     }
 
     public function assertAssignableToUnit(

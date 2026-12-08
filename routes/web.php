@@ -1,15 +1,5 @@
 <?php
-use App\Http\Controllers\Payroll\MonthlyPayrollController;
 
-use App\Http\Controllers\Payroll\PayrollApprovalController;
-use App\Http\Controllers\Payroll\PayrollHistoryController;
-use App\Http\Controllers\Payroll\PayrollPreviewController;
-use App\Http\Controllers\Payroll\PayrollStatutoryConfigurationController;
-use App\Http\Controllers\Payroll\PayrollCalculationBaseController;
-use App\Http\Controllers\Payroll\EmployeeSalaryComponentController;
-use App\Http\Controllers\Payroll\ComponentNameController;
-use App\Http\Controllers\Payroll\SalaryComponentController;
-use App\Http\Controllers\Payroll\EmployeeSalaryController;
 use App\Http\Controllers\Access\CrossUnitAccessController;
 use App\Http\Controllers\Access\RoleController;
 use App\Http\Controllers\Access\RoleExportController;
@@ -33,6 +23,7 @@ use App\Http\Controllers\Audit\AuditSummaryController;
 use App\Http\Controllers\Audit\MyActivityController;
 use App\Http\Controllers\BusinessDocumentController;
 use App\Http\Controllers\Calendar\CalendarController;
+use App\Http\Controllers\Dashboard\DashboardActionController;
 use App\Http\Controllers\Dashboard\DashboardController;
 use App\Http\Controllers\Documents\DocumentExportController;
 use App\Http\Controllers\DocumentTaxonomyController;
@@ -71,6 +62,16 @@ use App\Http\Controllers\Operations\OperationsCommandController;
 use App\Http\Controllers\Organization\OrgUnitExportController;
 use App\Http\Controllers\OrganizationalUnitController;
 use App\Http\Controllers\OrganizationalUnitTypeController;
+use App\Http\Controllers\Payroll\ComponentNameController;
+use App\Http\Controllers\Payroll\EmployeeSalaryComponentController;
+use App\Http\Controllers\Payroll\EmployeeSalaryController;
+use App\Http\Controllers\Payroll\MonthlyPayrollController;
+use App\Http\Controllers\Payroll\PayrollApprovalController;
+use App\Http\Controllers\Payroll\PayrollCalculationBaseController;
+use App\Http\Controllers\Payroll\PayrollHistoryController;
+use App\Http\Controllers\Payroll\PayrollPreviewController;
+use App\Http\Controllers\Payroll\PayrollStatutoryConfigurationController;
+use App\Http\Controllers\Payroll\SalaryComponentController;
 use App\Http\Controllers\Performance\EmployeePerformanceController;
 use App\Http\Controllers\Performance\MyPerformanceController;
 use App\Http\Controllers\Performance\PerformanceCriteriaController;
@@ -164,6 +165,14 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
     Route::put('/dashboard/layout', [DashboardController::class, 'saveLayout'])->name('dashboard.layout.save');
     Route::delete('/dashboard/layout', [DashboardController::class, 'resetLayout'])->name('dashboard.layout.reset');
     Route::put('/dashboard/defaults', [DashboardController::class, 'saveDefault'])->name('dashboard.defaults.save');
+    Route::post('/dashboard/actions/weekly-plans/{weeklyPlan}/approve', [DashboardActionController::class, 'approveWeeklyPlan'])
+        ->whereNumber('weeklyPlan')->name('dashboard.actions.weekly-plans.approve');
+    Route::post('/dashboard/actions/commitments/{commitment}/approve', [DashboardActionController::class, 'approveCommitment'])
+        ->whereNumber('commitment')->name('dashboard.actions.commitments.approve');
+    Route::post('/dashboard/actions/leave/{leaveRequest}/approve', [DashboardActionController::class, 'approveLeave'])
+        ->whereNumber('leaveRequest')->name('dashboard.actions.leave.approve');
+    Route::post('/dashboard/actions/requisitions/{requisition}/approve', [DashboardActionController::class, 'approveRequisition'])
+        ->whereNumber('requisition')->name('dashboard.actions.requisitions.approve');
 
     // Global ⌘K palette. Every source applies its own list visibility rule, so this
     // route deliberately carries no module-level permission of its own.
@@ -279,6 +288,9 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
     Route::prefix('notifications')->name('notifications.')->group(function (): void {
         Route::get('/', [NotificationController::class, 'index'])
             ->name('index');
+
+        Route::get('/pulse', [NotificationController::class, 'pulse'])
+            ->name('pulse');
 
         Route::post('/read-all', [NotificationController::class, 'markAllRead'])
             ->name('read-all');
@@ -518,301 +530,300 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
                 ->middleware('can:employees.manage_settings')
                 ->name('status');
         });
-       
+
     // My profile.
     Route::get('/me/employee', MyEmployeeProfileController::class)
         ->name('employees.mine');
 
+    Route::prefix('hr/payroll/employee-salaries')
+        ->name('hr.payroll.employee-salaries.')
+        ->group(function (): void {
+            Route::get('/', [EmployeeSalaryController::class, 'index'])
+                ->middleware('can:payroll.view')
+                ->name('index');
 
-Route::prefix('hr/payroll/employee-salaries')
-    ->name('hr.payroll.employee-salaries.')
-    ->group(function (): void {
-        Route::get('/', [EmployeeSalaryController::class, 'index'])
-            ->middleware('can:payroll.view')
-            ->name('index');
+            Route::get('/data', [EmployeeSalaryController::class, 'data'])
+                ->middleware('can:payroll.view')
+                ->name('data');
 
-        Route::get('/data', [EmployeeSalaryController::class, 'data'])
-            ->middleware('can:payroll.view')
-            ->name('data');
+            Route::post('/', [EmployeeSalaryController::class, 'store'])
+                ->middleware('can:payroll.manage_salaries')
+                ->name('store');
 
-        Route::post('/', [EmployeeSalaryController::class, 'store'])
-            ->middleware('can:payroll.manage_salaries')
-            ->name('store');
+            Route::put('/{salary}', [EmployeeSalaryController::class, 'update'])
+                ->whereNumber('salary')
+                ->middleware('can:payroll.manage_salaries')
+                ->name('update');
+        });
+    // Salary component configuration.
+    Route::prefix('hr/payroll/salary-components')
+        ->name('hr.payroll.salary-components.')
+        ->group(function (): void {
+            Route::get('/', [SalaryComponentController::class, 'index'])
+                ->middleware('can:payroll.view')
+                ->name('index');
 
-        Route::put('/{salary}', [EmployeeSalaryController::class, 'update'])
-            ->whereNumber('salary')
-            ->middleware('can:payroll.manage_salaries')
-            ->name('update');
-    });
-// Salary component configuration.
-Route::prefix('hr/payroll/salary-components')
-    ->name('hr.payroll.salary-components.')
-    ->group(function (): void {
-        Route::get('/', [SalaryComponentController::class, 'index'])
-            ->middleware('can:payroll.view')
-            ->name('index');
+            Route::get('/data', [SalaryComponentController::class, 'data'])
+                ->middleware('can:payroll.view')
+                ->name('data');
 
-        Route::get('/data', [SalaryComponentController::class, 'data'])
-            ->middleware('can:payroll.view')
-            ->name('data');
+            Route::post('/', [SalaryComponentController::class, 'store'])
+                ->middleware('can:payroll.manage_components')
+                ->name('store');
 
-        Route::post('/', [SalaryComponentController::class, 'store'])
-            ->middleware('can:payroll.manage_components')
-            ->name('store');
+            Route::put('/{component}', [SalaryComponentController::class, 'update'])
+                ->whereNumber('component')
+                ->middleware('can:payroll.manage_components')
+                ->name('update');
 
-        Route::put('/{component}', [SalaryComponentController::class, 'update'])
-            ->whereNumber('component')
-            ->middleware('can:payroll.manage_components')
-            ->name('update');
-
-        Route::patch('/{component}/toggle', [SalaryComponentController::class, 'toggle'])
-            ->whereNumber('component')
-            ->middleware('can:payroll.manage_components')
-            ->name('toggle');
-    });
+            Route::patch('/{component}/toggle', [SalaryComponentController::class, 'toggle'])
+                ->whereNumber('component')
+                ->middleware('can:payroll.manage_components')
+                ->name('toggle');
+        });
     // Employee salary component assignments.
-Route::prefix('hr/payroll/employee-salary-components')
-    ->name('hr.payroll.employee-salary-components.')
-    ->group(function (): void {
-        Route::get('/', [EmployeeSalaryComponentController::class, 'index'])
-            ->middleware('can:payroll.view')
-            ->name('index');
+    Route::prefix('hr/payroll/employee-salary-components')
+        ->name('hr.payroll.employee-salary-components.')
+        ->group(function (): void {
+            Route::get('/', [EmployeeSalaryComponentController::class, 'index'])
+                ->middleware('can:payroll.view')
+                ->name('index');
 
-        Route::get('/data', [EmployeeSalaryComponentController::class, 'data'])
-            ->middleware('can:payroll.view')
-            ->name('data');
+            Route::get('/data', [EmployeeSalaryComponentController::class, 'data'])
+                ->middleware('can:payroll.view')
+                ->name('data');
 
-        Route::post('/', [EmployeeSalaryComponentController::class, 'store'])
-            ->middleware('can:payroll.manage_components')
-            ->name('store');
+            Route::post('/', [EmployeeSalaryComponentController::class, 'store'])
+                ->middleware('can:payroll.manage_components')
+                ->name('store');
 
-        Route::put('/{assignment}', [EmployeeSalaryComponentController::class, 'update'])
-            ->middleware('can:payroll.manage_components')
-            ->name('update');
+            Route::put('/{assignment}', [EmployeeSalaryComponentController::class, 'update'])
+                ->middleware('can:payroll.manage_components')
+                ->name('update');
 
-        Route::patch('/{assignment}/toggle', [EmployeeSalaryComponentController::class, 'toggle'])
-            ->middleware('can:payroll.manage_components')
-            ->name('toggle');
-    });
+            Route::patch('/{assignment}/toggle', [EmployeeSalaryComponentController::class, 'toggle'])
+                ->middleware('can:payroll.manage_components')
+                ->name('toggle');
+        });
     Route::prefix('hr/payroll')->name('hr.payroll.')->group(function () {
-    Route::get('/component-names', [ComponentNameController::class, 'index'])
-        ->middleware('can:payroll.view')
-        ->name('component-names.index');
-Route::get(
-    '/component-names/data',
-    [ComponentNameController::class, 'data']
-)->name('component-names.data')
-    ->middleware('can:payroll.view');
-    Route::post('/component-names', [ComponentNameController::class, 'store'])
-        ->middleware('can:payroll.manage_components')
-        ->name('component-names.store');
-
-    Route::put('/component-names/{componentName}', [ComponentNameController::class, 'update'])
-        ->middleware('can:payroll.manage_components')
-        ->name('component-names.update');
-
-    Route::patch('/component-names/{componentName}/toggle', [ComponentNameController::class, 'toggle'])
-        ->middleware('can:payroll.manage_components')
-        ->name('component-names.toggle');
-
-});
-
-// Payroll calculation base configuration.
-Route::prefix('hr/payroll/calculation-bases')
-    ->name('hr.payroll.calculation-bases.')
-    ->group(function (): void {
-        Route::get('/', [PayrollCalculationBaseController::class, 'index'])
+        Route::get('/component-names', [ComponentNameController::class, 'index'])
             ->middleware('can:payroll.view')
-            ->name('index');
-
-        Route::get('/data', [PayrollCalculationBaseController::class, 'data'])
-            ->middleware('can:payroll.view')
-            ->name('data');
-
-        Route::post('/', [PayrollCalculationBaseController::class, 'store'])
-            ->middleware('can:payroll.manage_components')
-            ->name('store');
-
-        Route::put('/{calculationBase}', [
-            PayrollCalculationBaseController::class,
-            'update',
-        ])
-            ->whereNumber('calculationBase')
-            ->middleware('can:payroll.manage_components')
-            ->name('update');
-
-        Route::patch('/{calculationBase}/toggle', [
-            PayrollCalculationBaseController::class,
-            'toggle',
-        ])
-            ->whereNumber('calculationBase')
-            ->middleware('can:payroll.manage_components')
-            ->name('toggle');
-    });
-// Payroll statutory income tax and pension configuration.
-Route::prefix('hr/payroll/statutory-configuration')
-    ->name('hr.payroll.statutory-configuration.')
-    ->group(function (): void {
-
+            ->name('component-names.index');
         Route::get(
-            '/',
-            [PayrollStatutoryConfigurationController::class, 'index']
-        )
-            ->middleware('can:payroll.view')
-            ->name('index');
+            '/component-names/data',
+            [ComponentNameController::class, 'data']
+        )->name('component-names.data')
+            ->middleware('can:payroll.view');
+        Route::post('/component-names', [ComponentNameController::class, 'store'])
+            ->middleware('can:payroll.manage_components')
+            ->name('component-names.store');
 
-        // Income tax schedules.
-        Route::post(
-            '/tax-schedules',
-            [PayrollStatutoryConfigurationController::class, 'storeTaxSchedule']
-        )
-            ->middleware('can:payroll.manage_tax')
-            ->name('tax-schedules.store');
+        Route::put('/component-names/{componentName}', [ComponentNameController::class, 'update'])
+            ->middleware('can:payroll.manage_components')
+            ->name('component-names.update');
 
-        Route::put(
-            '/tax-schedules/{taxSchedule}',
-            [PayrollStatutoryConfigurationController::class, 'updateTaxSchedule']
-        )
-            ->whereNumber('taxSchedule')
-            ->middleware('can:payroll.manage_tax')
-            ->name('tax-schedules.update');
+        Route::patch('/component-names/{componentName}/toggle', [ComponentNameController::class, 'toggle'])
+            ->middleware('can:payroll.manage_components')
+            ->name('component-names.toggle');
 
-        Route::patch(
-            '/tax-schedules/{taxSchedule}/toggle',
-            [PayrollStatutoryConfigurationController::class, 'toggleTaxSchedule']
-        )
-            ->whereNumber('taxSchedule')
-            ->middleware('can:payroll.manage_tax')
-            ->name('tax-schedules.toggle');
-
-        // Income tax brackets.
-        Route::post(
-            '/tax-schedules/{taxSchedule}/brackets',
-            [PayrollStatutoryConfigurationController::class, 'storeTaxBracket']
-        )
-            ->whereNumber('taxSchedule')
-            ->middleware('can:payroll.manage_tax')
-            ->name('brackets.store');
-
-        Route::put(
-            '/tax-brackets/{taxBracket}',
-            [PayrollStatutoryConfigurationController::class, 'updateTaxBracket']
-        )
-            ->whereNumber('taxBracket')
-            ->middleware('can:payroll.manage_tax')
-            ->name('brackets.update');
-
-        Route::delete(
-            '/tax-brackets/{taxBracket}',
-            [PayrollStatutoryConfigurationController::class, 'deleteTaxBracket']
-        )
-            ->whereNumber('taxBracket')
-            ->middleware('can:payroll.manage_tax')
-            ->name('brackets.destroy');
-
-        // Pension settings.
-        Route::post(
-            '/pension-settings',
-            [PayrollStatutoryConfigurationController::class, 'storePensionSetting']
-        )
-            ->middleware('can:payroll.manage_pension')
-            ->name('pension-settings.store');
-
-        Route::put(
-            '/pension-settings/{pensionSetting}',
-            [PayrollStatutoryConfigurationController::class, 'updatePensionSetting']
-        )
-            ->whereNumber('pensionSetting')
-            ->middleware('can:payroll.manage_pension')
-            ->name('pension-settings.update');
-
-        Route::patch(
-            '/pension-settings/{pensionSetting}/toggle',
-            [PayrollStatutoryConfigurationController::class, 'togglePensionSetting']
-        )
-            ->whereNumber('pensionSetting')
-            ->middleware('can:payroll.manage_pension')
-            ->name('pension-settings.toggle');
     });
-// Payroll calculation preview.
-Route::prefix('hr/payroll/preview')
-    ->name('hr.payroll.preview.')
-    ->group(function (): void {
 
-        Route::get(
-            '/',
-            [PayrollPreviewController::class, 'index']
-        )
-            ->middleware('can:payroll.view')
-            ->name('index');
+    // Payroll calculation base configuration.
+    Route::prefix('hr/payroll/calculation-bases')
+        ->name('hr.payroll.calculation-bases.')
+        ->group(function (): void {
+            Route::get('/', [PayrollCalculationBaseController::class, 'index'])
+                ->middleware('can:payroll.view')
+                ->name('index');
 
-        Route::post(
-            '/calculate',
-            [PayrollPreviewController::class, 'calculate']
-        )
-            ->middleware('can:payroll.view')
-            ->name('calculate');
-        Route::post(
-    '/save',
-    [PayrollPreviewController::class, 'store']
-)
-    ->middleware('can:payroll.save')
-    ->name('store');
-    });
+            Route::get('/data', [PayrollCalculationBaseController::class, 'data'])
+                ->middleware('can:payroll.view')
+                ->name('data');
+
+            Route::post('/', [PayrollCalculationBaseController::class, 'store'])
+                ->middleware('can:payroll.manage_components')
+                ->name('store');
+
+            Route::put('/{calculationBase}', [
+                PayrollCalculationBaseController::class,
+                'update',
+            ])
+                ->whereNumber('calculationBase')
+                ->middleware('can:payroll.manage_components')
+                ->name('update');
+
+            Route::patch('/{calculationBase}/toggle', [
+                PayrollCalculationBaseController::class,
+                'toggle',
+            ])
+                ->whereNumber('calculationBase')
+                ->middleware('can:payroll.manage_components')
+                ->name('toggle');
+        });
+    // Payroll statutory income tax and pension configuration.
+    Route::prefix('hr/payroll/statutory-configuration')
+        ->name('hr.payroll.statutory-configuration.')
+        ->group(function (): void {
+
+            Route::get(
+                '/',
+                [PayrollStatutoryConfigurationController::class, 'index']
+            )
+                ->middleware('can:payroll.view')
+                ->name('index');
+
+            // Income tax schedules.
+            Route::post(
+                '/tax-schedules',
+                [PayrollStatutoryConfigurationController::class, 'storeTaxSchedule']
+            )
+                ->middleware('can:payroll.manage_tax')
+                ->name('tax-schedules.store');
+
+            Route::put(
+                '/tax-schedules/{taxSchedule}',
+                [PayrollStatutoryConfigurationController::class, 'updateTaxSchedule']
+            )
+                ->whereNumber('taxSchedule')
+                ->middleware('can:payroll.manage_tax')
+                ->name('tax-schedules.update');
+
+            Route::patch(
+                '/tax-schedules/{taxSchedule}/toggle',
+                [PayrollStatutoryConfigurationController::class, 'toggleTaxSchedule']
+            )
+                ->whereNumber('taxSchedule')
+                ->middleware('can:payroll.manage_tax')
+                ->name('tax-schedules.toggle');
+
+            // Income tax brackets.
+            Route::post(
+                '/tax-schedules/{taxSchedule}/brackets',
+                [PayrollStatutoryConfigurationController::class, 'storeTaxBracket']
+            )
+                ->whereNumber('taxSchedule')
+                ->middleware('can:payroll.manage_tax')
+                ->name('brackets.store');
+
+            Route::put(
+                '/tax-brackets/{taxBracket}',
+                [PayrollStatutoryConfigurationController::class, 'updateTaxBracket']
+            )
+                ->whereNumber('taxBracket')
+                ->middleware('can:payroll.manage_tax')
+                ->name('brackets.update');
+
+            Route::delete(
+                '/tax-brackets/{taxBracket}',
+                [PayrollStatutoryConfigurationController::class, 'deleteTaxBracket']
+            )
+                ->whereNumber('taxBracket')
+                ->middleware('can:payroll.manage_tax')
+                ->name('brackets.destroy');
+
+            // Pension settings.
+            Route::post(
+                '/pension-settings',
+                [PayrollStatutoryConfigurationController::class, 'storePensionSetting']
+            )
+                ->middleware('can:payroll.manage_pension')
+                ->name('pension-settings.store');
+
+            Route::put(
+                '/pension-settings/{pensionSetting}',
+                [PayrollStatutoryConfigurationController::class, 'updatePensionSetting']
+            )
+                ->whereNumber('pensionSetting')
+                ->middleware('can:payroll.manage_pension')
+                ->name('pension-settings.update');
+
+            Route::patch(
+                '/pension-settings/{pensionSetting}/toggle',
+                [PayrollStatutoryConfigurationController::class, 'togglePensionSetting']
+            )
+                ->whereNumber('pensionSetting')
+                ->middleware('can:payroll.manage_pension')
+                ->name('pension-settings.toggle');
+        });
+    // Payroll calculation preview.
+    Route::prefix('hr/payroll/preview')
+        ->name('hr.payroll.preview.')
+        ->group(function (): void {
+
+            Route::get(
+                '/',
+                [PayrollPreviewController::class, 'index']
+            )
+                ->middleware('can:payroll.view')
+                ->name('index');
+
+            Route::post(
+                '/calculate',
+                [PayrollPreviewController::class, 'calculate']
+            )
+                ->middleware('can:payroll.view')
+                ->name('calculate');
+            Route::post(
+                '/save',
+                [PayrollPreviewController::class, 'store']
+            )
+                ->middleware('can:payroll.save')
+                ->name('store');
+        });
     // Monthly payroll batch processing.
-Route::prefix('hr/payroll/monthly')
-    ->name('hr.payroll.monthly.')
-    ->group(function (): void {
+    Route::prefix('hr/payroll/monthly')
+        ->name('hr.payroll.monthly.')
+        ->group(function (): void {
 
-        Route::get(
-            '/',
-            [MonthlyPayrollController::class, 'index']
-        )
-            ->middleware('can:payroll.view')
-            ->name('index');
+            Route::get(
+                '/',
+                [MonthlyPayrollController::class, 'index']
+            )
+                ->middleware('can:payroll.view')
+                ->name('index');
 
-        Route::post(
-            '/calculate',
-            [MonthlyPayrollController::class, 'calculate']
-        )
-            ->middleware('can:payroll.view')
-            ->name('calculate');
+            Route::post(
+                '/calculate',
+                [MonthlyPayrollController::class, 'calculate']
+            )
+                ->middleware('can:payroll.view')
+                ->name('calculate');
 
-        Route::post(
-            '/save',
-            [MonthlyPayrollController::class, 'save']
-        )
-            ->middleware('can:payroll.save')
-            ->name('save');
-    });
-    
+            Route::post(
+                '/save',
+                [MonthlyPayrollController::class, 'save']
+            )
+                ->middleware('can:payroll.save')
+                ->name('save');
+        });
+
     // Payroll history.
-Route::prefix('hr/payroll/history')
-    ->name('hr.payroll.history.')
-    ->group(function (): void {
-        Route::get(
-            '/',
-            [PayrollHistoryController::class, 'index']
-        )
-            ->middleware('can:payroll.view')
-            ->name('index');
+    Route::prefix('hr/payroll/history')
+        ->name('hr.payroll.history.')
+        ->group(function (): void {
+            Route::get(
+                '/',
+                [PayrollHistoryController::class, 'index']
+            )
+                ->middleware('can:payroll.view')
+                ->name('index');
 
-        Route::get(
-            '/data',
-            [PayrollHistoryController::class, 'data']
-        )
-            ->middleware('can:payroll.view')
-            ->name('data');
+            Route::get(
+                '/data',
+                [PayrollHistoryController::class, 'data']
+            )
+                ->middleware('can:payroll.view')
+                ->name('data');
 
-        Route::get(
-            '/{record}',
-            [PayrollHistoryController::class, 'show']
-        )
-            ->whereNumber('record')
-            ->middleware('can:payroll.view')
-            ->name('show');
-    });
-  
+            Route::get(
+                '/{record}',
+                [PayrollHistoryController::class, 'show']
+            )
+                ->whereNumber('record')
+                ->middleware('can:payroll.view')
+                ->name('show');
+        });
+
     // Payroll approval workflow.
     Route::prefix('hr/payroll/approvals')
         ->name('hr.payroll.approvals.')

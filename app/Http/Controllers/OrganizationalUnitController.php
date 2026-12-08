@@ -679,6 +679,7 @@ class OrganizationalUnitController extends AccessController
             if ($props['can']['viewRoles']) {
                 $props['unit_roles'] = OrganizationalUnitRole::query()
                     ->where('organizational_unit_id', $unit->getKey())
+                    ->whereNull('revoked_at')
                     ->with('role:id,name')
                     ->latest('id')
                     ->limit(100)

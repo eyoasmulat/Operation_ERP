@@ -15,6 +15,7 @@ use App\Services\Projects\ProjectTaskEscalationExportService;
 use App\Services\Projects\ProjectTaskEscalationService;
 use App\Services\Projects\ProjectWeeklySnapshotService;
 use App\Services\StatusTransitions;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -40,18 +41,27 @@ class ProjectTaskEscalationController extends Controller
         $actor = $request->user();
         abort_unless($actor->can('projects.review_escalations'), 403);
 
+        $request->validate([
+            'date_from' => ['nullable', 'date_format:Y-m-d'],
+            'date_to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:date_from'],
+        ]);
+
         $status = trim((string) $request->query('status', ''));
         $itemType = trim((string) $request->query('item_type', ''));
         $unitId = $request->integer('unit_id') ?: null;
         $projectId = $request->integer('project_id') ?: null;
+        [$dateFrom, $dateTo] = $this->resolveDateRange($request);
 
         $baseQuery = $this->escalations->constrainForActor(ProjectTaskEscalation::query(), $actor);
+        $filteredBaseQuery = (clone $baseQuery)
+            ->when($dateFrom !== null, fn (Builder $q) => $q->whereDate('project_task_escalations.created_at', '>=', $dateFrom))
+            ->when($dateTo !== null, fn (Builder $q) => $q->whereDate('project_task_escalations.created_at', '<=', $dateTo));
 
         $counts = [
-            'submitted' => (clone $baseQuery)->where('status', ProjectTaskEscalation::STATUS_SUBMITTED)->count(),
-            'acknowledged' => (clone $baseQuery)->where('status', ProjectTaskEscalation::STATUS_ACKNOWLEDGED)->count(),
-            'returned' => (clone $baseQuery)->where('status', ProjectTaskEscalation::STATUS_RETURNED)->count(),
-            'resolved' => (clone $baseQuery)->where('status', ProjectTaskEscalation::STATUS_RESOLVED)->count(),
+            'submitted' => (clone $filteredBaseQuery)->where('status', ProjectTaskEscalation::STATUS_SUBMITTED)->count(),
+            'acknowledged' => (clone $filteredBaseQuery)->where('status', ProjectTaskEscalation::STATUS_ACKNOWLEDGED)->count(),
+            'returned' => (clone $filteredBaseQuery)->where('status', ProjectTaskEscalation::STATUS_RETURNED)->count(),
+            'resolved' => (clone $filteredBaseQuery)->where('status', ProjectTaskEscalation::STATUS_RESOLVED)->count(),
         ];
 
         $projectIds = (clone $baseQuery)->distinct()->pluck('project_id')->all();
@@ -87,6 +97,8 @@ class ProjectTaskEscalationController extends Controller
                 'item_type' => $itemType,
                 'unit_id' => $unitId ? (string) $unitId : '',
                 'project_id' => $projectId ? (string) $projectId : '',
+                'date_from' => $dateFrom ?? '',
+                'date_to' => $dateTo ?? '',
             ],
             'statuses' => ProjectTaskEscalation::STATUSES,
             'can' => [
@@ -307,6 +319,7 @@ class ProjectTaskEscalationController extends Controller
         $itemType = trim((string) $request->query('item_type', ''));
         $unitId = $request->integer('unit_id') ?: null;
         $projectId = $request->integer('project_id') ?: null;
+        [$dateFrom, $dateTo] = $this->resolveDateRange($request);
         $format = strtolower((string) $request->query('format', 'csv')) === 'xlsx' ? 'xlsx' : 'csv';
 
         $query = $this->escalations->constrainForActor(ProjectTaskEscalation::query(), $actor)
@@ -326,6 +339,8 @@ class ProjectTaskEscalationController extends Controller
             ->when($itemType === 'task', fn (Builder $q) => $q->whereNotNull('project_task_escalations.task_id'))
             ->when($unitId !== null, fn (Builder $q) => $q->whereHas('project', fn (Builder $p) => $p->where('organizational_unit_id', $unitId)))
             ->when($projectId !== null, fn (Builder $q) => $q->where('project_task_escalations.project_id', $projectId))
+            ->when($dateFrom !== null, fn (Builder $q) => $q->whereDate('project_task_escalations.created_at', '>=', $dateFrom))
+            ->when($dateTo !== null, fn (Builder $q) => $q->whereDate('project_task_escalations.created_at', '<=', $dateTo))
             ->orderByDesc('project_task_escalations.is_pinned')
             ->orderByDesc('project_task_escalations.id');
 
@@ -447,5 +462,24 @@ class ProjectTaskEscalationController extends Controller
             $memberIds,
             $this->projectAccess->eligibleMemberIds($project),
         )));
+    }
+
+    /** @return array{0: ?string, 1: ?string} */
+    private function resolveDateRange(Request $request): array
+    {
+        $hasExplicitDates = $request->exists('date_from') || $request->exists('date_to');
+        $today = CarbonImmutable::today();
+
+        $rawFrom = $hasExplicitDates
+            ? $request->query('date_from')
+            : $today->startOfWeek()->toDateString();
+        $rawTo = $hasExplicitDates
+            ? $request->query('date_to')
+            : $today->endOfWeek()->toDateString();
+
+        return [
+            is_string($rawFrom) && trim($rawFrom) !== '' ? trim($rawFrom) : null,
+            is_string($rawTo) && trim($rawTo) !== '' ? trim($rawTo) : null,
+        ];
     }
 }

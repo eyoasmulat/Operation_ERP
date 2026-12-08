@@ -30,11 +30,16 @@ export function getEcho(): Echo<'reverb'> | null {
         (window as unknown as { Pusher: typeof Pusher }).Pusher = Pusher;
 
         const scheme = env.VITE_REVERB_SCHEME ?? 'http';
+        const configuredHost = env.VITE_REVERB_HOST;
+        const wsHost =
+            !configuredHost || configuredHost === 'localhost' || configuredHost === '127.0.0.1'
+                ? window.location.hostname
+                : configuredHost;
 
         instance = new Echo({
             broadcaster: 'reverb',
             key,
-            wsHost: env.VITE_REVERB_HOST ?? window.location.hostname,
+            wsHost,
             wsPort: Number(env.VITE_REVERB_PORT ?? 8080),
             wssPort: Number(env.VITE_REVERB_PORT ?? 443),
             forceTLS: scheme === 'https',

@@ -5,8 +5,11 @@ namespace Tests\Feature\Dashboard;
 use App\Authorization\DataScope;
 use App\Enums\MovementType;
 use App\Enums\Procurement\PurchaseOrderStatus;
+use App\Enums\Procurement\RequisitionPriority;
 use App\Enums\Procurement\RequisitionStatus;
+use App\Events\DashboardInvalidated;
 use App\Models\DashboardLayout;
+use App\Models\EmployeeProfile;
 use App\Models\FinanceVendor;
 use App\Models\InventoryCategory;
 use App\Models\InventoryItem;
@@ -14,6 +17,7 @@ use App\Models\InventoryStockMovement;
 use App\Models\InventoryWarehouse;
 use App\Models\Lead;
 use App\Models\Opportunity;
+use App\Models\OrganizationalMembership;
 use App\Models\OrganizationalUnit;
 use App\Models\ProcurementOrder;
 use App\Models\ProcurementRequisition;
@@ -21,9 +25,12 @@ use App\Models\Project;
 use App\Models\Task;
 use App\Models\Ticket;
 use App\Models\User;
+use App\Models\WeeklyPlan;
 use App\Services\Dashboard\DashboardContext;
+use App\Services\Dashboard\DashboardRealtime;
 use App\Services\Dashboard\MetricRegistry;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Event;
 use Tests\Concerns\InteractsWithAccessControl;
 use Tests\TestCase;
 
@@ -211,6 +218,35 @@ class DashboardTest extends TestCase
         $this->assertSame('2025-01-10', $page['filters']['created_to']);
     }
 
+    public function test_dashboard_defaults_to_the_current_month_and_can_be_cleared_to_all_time(): void
+    {
+        $this->travelTo('2026-12-08 10:00:00');
+        $admin = $this->userWithPermissions(['tasks.view'], DataScope::All);
+
+        $novemberTask = $this->task();
+        $decemberTask = $this->task();
+        $novemberTask->forceFill(['created_at' => '2026-11-30 15:00:00'])->save();
+        $decemberTask->forceFill(['created_at' => '2026-12-05 10:00:00'])->save();
+
+        $defaultPage = $this->actingAs($admin)
+            ->get('/dashboard')
+            ->assertOk()
+            ->viewData('page')['props'];
+
+        $this->assertSame('2026-12-01', $defaultPage['filters']['created_from']);
+        $this->assertSame('2026-12-31', $defaultPage['filters']['created_to']);
+        $this->assertSame(1, collect($defaultPage['dashboard']['metrics'])->firstWhere('key', 'tasks.active')['value']);
+
+        $clearedPage = $this->actingAs($admin)
+            ->get('/dashboard?created_from=&created_to=')
+            ->assertOk()
+            ->viewData('page')['props'];
+
+        $this->assertNull($clearedPage['filters']['created_from']);
+        $this->assertNull($clearedPage['filters']['created_to']);
+        $this->assertSame(2, collect($clearedPage['dashboard']['metrics'])->firstWhere('key', 'tasks.active')['value']);
+    }
+
     public function test_featured_cards_include_a_weekly_creation_trend_and_previous_week_change(): void
     {
         $this->travelTo('2026-12-04 12:00:00');
@@ -225,7 +261,7 @@ class DashboardTest extends TestCase
         $this->task()->forceFill(['created_at' => '2026-12-02 10:00:00'])->save();
         $this->task()->forceFill(['created_at' => '2026-09-15 10:00:00'])->save();
 
-        $metric = collect($this->dashboardOf($admin)['metrics'])->firstWhere('key', 'tasks.active');
+        $metric = collect($this->dashboardOf($admin, '?created_from=&created_to=')['metrics'])->firstWhere('key', 'tasks.active');
 
         $this->assertSame(8, $metric['value']);
         $this->assertSame(8, $metric['trend']['window']);
@@ -245,7 +281,7 @@ class DashboardTest extends TestCase
         $this->task(['assignee_user_id' => $other->id])->forceFill(['created_at' => '2026-11-30 10:00:00'])->save();
         $this->task(['assignee_user_id' => $other->id])->forceFill(['created_at' => '2026-12-01 10:00:00'])->save();
 
-        $metric = collect($this->dashboardOf($viewer)['metrics'])->firstWhere('key', 'tasks.active');
+        $metric = collect($this->dashboardOf($viewer, '?created_from=&created_to=')['metrics'])->firstWhere('key', 'tasks.active');
 
         $this->assertSame(1, $metric['value']);
         $this->assertSame(1, array_sum($metric['trend']['points']));
@@ -347,7 +383,7 @@ class DashboardTest extends TestCase
         ]);
         $recentOrder->forceFill(['created_at' => '2026-12-02 09:00:00'])->save();
 
-        $unfiltered = $this->dashboardOf($user)['panels'];
+        $unfiltered = $this->dashboardOf($user, '?created_from=&created_to=')['panels'];
         $filtered = $this->dashboardOf($user, '?created_from=2026-12-01&created_to=2026-12-04')['panels'];
 
         $this->assertSame(2, collect($unfiltered['panel.procurement_by_status'])->firstWhere('key', RequisitionStatus::Approved->value)['value']);
@@ -432,7 +468,7 @@ class DashboardTest extends TestCase
             'moved_at' => '2026-12-02 09:00:00',
         ]);
 
-        $unfiltered = $this->dashboardOf($user)['panels'];
+        $unfiltered = $this->dashboardOf($user, '?created_from=&created_to=')['panels'];
         $filtered = $this->dashboardOf($user, '?created_from=2026-12-01&created_to=2026-12-04')['panels'];
 
         $this->assertSame(7, collect($unfiltered['panel.inventory_by_category'])->firstWhere('key', 'category_'.$category->getKey())['value']);
@@ -617,5 +653,154 @@ class DashboardTest extends TestCase
     public function test_guests_are_sent_to_login(): void
     {
         $this->get('/dashboard')->assertRedirect('/login');
+    }
+
+    public function test_live_realtime_channels_and_zero_data_invalidation_events_are_strictly_scoped(): void
+    {
+        $parentUnit = OrganizationalUnit::factory()->create();
+        $unitA = OrganizationalUnit::factory()->create(['parent_id' => $parentUnit->id]);
+        $unitB = OrganizationalUnit::factory()->create();
+
+        $globalViewer = $this->userWithPermissions(['tasks.view'], DataScope::All);
+        $unitViewer = $this->userWithPermissions(['tasks.view'], DataScope::Unit);
+        $ownViewer = $this->userWithPermissions(['tasks.view'], DataScope::Own);
+
+        $empA = EmployeeProfile::factory()->create(['user_id' => $unitViewer->id, 'organizational_unit_id' => $unitA->id]);
+        OrganizationalMembership::query()->create([
+            'employee_profile_id' => $empA->id,
+            'organizational_unit_id' => $unitA->id,
+            'is_primary' => true,
+            'started_at' => now(),
+        ]);
+
+        $realtime = app(DashboardRealtime::class);
+
+        $globalProps = $this->actingAs($globalViewer)->get('/dashboard')->assertOk()->viewData('page')['props'];
+        $this->assertContains('dashboard.global', $globalProps['realtime']['channels']);
+        $this->assertContains('dashboard.user.'.$globalViewer->id, $globalProps['realtime']['channels']);
+
+        $unitProps = $this->actingAs($unitViewer)->get('/dashboard')->assertOk()->viewData('page')['props'];
+        $this->assertContains('dashboard.user.'.$unitViewer->id, $unitProps['realtime']['channels']);
+        $this->assertContains('dashboard.unit.'.$unitA->id, $unitProps['realtime']['channels']);
+        $this->assertNotContains('dashboard.unit.'.$unitB->id, $unitProps['realtime']['channels']);
+        $this->assertNotContains('dashboard.global', $unitProps['realtime']['channels']);
+        $this->assertTrue($realtime->canListenUnit($unitViewer, $unitA->id));
+        $this->assertFalse($realtime->canListenUnit($unitViewer, $unitB->id));
+        $this->assertFalse($realtime->canListenGlobal($unitViewer));
+
+        $ownProps = $this->actingAs($ownViewer)->get('/dashboard')->assertOk()->viewData('page')['props'];
+        $this->assertSame(['dashboard.user.'.$ownViewer->id], $ownProps['realtime']['channels']);
+
+        Event::fake([DashboardInvalidated::class]);
+
+        $this->task([
+            'title' => 'Confidential merger task',
+            'organizational_unit_id' => $unitA->id,
+            'assignee_user_id' => $ownViewer->id,
+        ]);
+
+        Event::assertDispatched(DashboardInvalidated::class, function (DashboardInvalidated $event) use ($parentUnit, $unitA, $ownViewer): bool {
+            $payload = $event->broadcastWith();
+
+            return $payload === ['domain' => 'tasks']
+                && in_array('dashboard.global', $event->channels, true)
+                && in_array('dashboard.unit.'.$unitA->id, $event->channels, true)
+                && in_array('dashboard.unit.'.$parentUnit->id, $event->channels, true)
+                && in_array('dashboard.user.'.$ownViewer->id, $event->channels, true);
+        });
+    }
+
+    public function test_waiting_on_your_approval_panel_and_inline_actions_enforce_unit_scope_and_self_approval_guards(): void
+    {
+        $unitA = OrganizationalUnit::factory()->create();
+        $unitB = OrganizationalUnit::factory()->create();
+
+        $plainEmployee = $this->userWithPermissions(['tasks.view'], DataScope::Own);
+        $plainProps = $this->actingAs($plainEmployee)->get('/dashboard')->assertOk()->viewData('page')['props'];
+        $this->assertArrayNotHasKey('panel.approvals', $plainProps['dashboard']['panels']);
+        $this->assertFalse(collect($plainProps['catalogue'])->contains('key', 'panel.approvals'));
+
+        $approverA = $this->userWithPermissions([
+            'weekly_plans.view',
+            'weekly_plans.approve_plan',
+            'procurement_requisitions.view',
+            'procurement_requisitions.approve',
+        ], DataScope::Unit);
+        $empA = EmployeeProfile::factory()->create(['user_id' => $approverA->id, 'organizational_unit_id' => $unitA->id]);
+        OrganizationalMembership::query()->create([
+            'employee_profile_id' => $empA->id,
+            'organizational_unit_id' => $unitA->id,
+            'is_primary' => true,
+            'started_at' => now(),
+        ]);
+        $this->flushAccess();
+
+        $teammateA = User::factory()->create();
+        $outsiderB = User::factory()->create();
+
+        $planA = WeeklyPlan::factory()->create([
+            'title' => 'Unit A Plan',
+            'organizational_unit_id' => $unitA->id,
+            'owner_user_id' => $teammateA->id,
+            'status' => 'pending_approval',
+        ]);
+        $ownPlanA = WeeklyPlan::factory()->create([
+            'title' => 'Approver Own Plan',
+            'organizational_unit_id' => $unitA->id,
+            'owner_user_id' => $approverA->id,
+            'status' => 'pending_approval',
+        ]);
+        $planB = WeeklyPlan::factory()->create([
+            'title' => 'Unit B Plan',
+            'organizational_unit_id' => $unitB->id,
+            'owner_user_id' => $outsiderB->id,
+            'status' => 'pending_approval',
+        ]);
+
+        $reqA = ProcurementRequisition::query()->create([
+            'requisition_number' => 'PR-UNIT-A-01',
+            'title' => 'Laptops for Unit A',
+            'requested_by_user_id' => $teammateA->id,
+            'organizational_unit_id' => $unitA->id,
+            'priority' => RequisitionPriority::Normal,
+            'currency' => 'ETB',
+            'estimated_total' => 25000,
+            'status' => RequisitionStatus::Submitted,
+            'submitted_at' => now(),
+        ]);
+        $reqB = ProcurementRequisition::query()->create([
+            'requisition_number' => 'PR-UNIT-B-01',
+            'title' => 'Servers for Unit B',
+            'requested_by_user_id' => $outsiderB->id,
+            'organizational_unit_id' => $unitB->id,
+            'priority' => RequisitionPriority::High,
+            'currency' => 'ETB',
+            'estimated_total' => 90000,
+            'status' => RequisitionStatus::Submitted,
+            'submitted_at' => now(),
+        ]);
+
+        $approvals = $this->dashboardOf($approverA)['panels']['panel.approvals'];
+        $ids = collect($approvals['items'])->pluck('id')->all();
+
+        $this->assertSame(2, $approvals['total']);
+        $this->assertContains('weekly_plan:'.$planA->id, $ids);
+        $this->assertContains('requisition:'.$reqA->id, $ids);
+        $this->assertNotContains('weekly_plan:'.$ownPlanA->id, $ids);
+        $this->assertNotContains('weekly_plan:'.$planB->id, $ids);
+        $this->assertNotContains('requisition:'.$reqB->id, $ids);
+
+        // Cross-unit and self-approval attempts via inline dashboard actions are rejected with 403.
+        $this->actingAs($approverA)->post("/dashboard/actions/weekly-plans/{$planB->id}/approve")->assertForbidden();
+        $this->actingAs($approverA)->post("/dashboard/actions/weekly-plans/{$ownPlanA->id}/approve")->assertForbidden();
+        $this->actingAs($approverA)->post("/dashboard/actions/requisitions/{$reqB->id}/approve")->assertForbidden();
+
+        // Authorized inline approvals succeed and clear the queue.
+        $this->actingAs($approverA)->post("/dashboard/actions/weekly-plans/{$planA->id}/approve")->assertRedirect();
+        $this->actingAs($approverA)->post("/dashboard/actions/requisitions/{$reqA->id}/approve")->assertRedirect();
+
+        $this->assertSame('active', $planA->fresh()->status);
+        $this->assertSame(RequisitionStatus::Approved, $reqA->fresh()->status);
+        $this->assertSame(0, $this->dashboardOf($approverA)['panels']['panel.approvals']['total']);
     }
 }

@@ -45,6 +45,7 @@ class UnitRoleController extends AccessController
 
         $grants = OrganizationalUnitRole::query()
             ->where('organizational_unit_id', $unit->getKey())
+            ->whereNull('revoked_at')
             ->with('role:id,name');
 
         return DataTables::eloquent($grants)

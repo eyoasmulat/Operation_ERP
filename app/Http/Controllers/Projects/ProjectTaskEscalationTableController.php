@@ -9,6 +9,7 @@ use App\Services\Projects\ProjectProgress;
 use App\Services\Projects\ProjectTaskEscalationService;
 use App\Services\StatusTransitions;
 use App\Support\DataTableHtml;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -31,6 +32,13 @@ class ProjectTaskEscalationTableController extends Controller
         $itemType = trim((string) $request->input('item_type', ''));
         $unitId = $request->integer('unit_id') ?: null;
         $projectId = $request->integer('project_id') ?: null;
+
+        $hasExplicitDates = $request->exists('date_from') || $request->exists('date_to');
+        $today = CarbonImmutable::today();
+        $rawFrom = $hasExplicitDates ? $request->input('date_from') : $today->startOfWeek()->toDateString();
+        $rawTo = $hasExplicitDates ? $request->input('date_to') : $today->endOfWeek()->toDateString();
+        $dateFrom = is_string($rawFrom) && trim($rawFrom) !== '' ? trim($rawFrom) : null;
+        $dateTo = is_string($rawTo) && trim($rawTo) !== '' ? trim($rawTo) : null;
 
         $projectLabels = $this->statuses->labels('project');
         $taskLabels = $this->statuses->labels('task');
@@ -57,6 +65,8 @@ class ProjectTaskEscalationTableController extends Controller
             ->when($itemType === 'task', fn (Builder $q) => $q->whereNotNull('project_task_escalations.task_id'))
             ->when($unitId !== null, fn (Builder $q) => $q->whereHas('project', fn (Builder $p) => $p->where('organizational_unit_id', $unitId)))
             ->when($projectId !== null, fn (Builder $q) => $q->where('project_task_escalations.project_id', $projectId))
+            ->when($dateFrom !== null, fn (Builder $q) => $q->whereDate('project_task_escalations.created_at', '>=', $dateFrom))
+            ->when($dateTo !== null, fn (Builder $q) => $q->whereDate('project_task_escalations.created_at', '<=', $dateTo))
             ->orderByDesc('project_task_escalations.is_pinned')
             ->orderByDesc('project_task_escalations.id');
 

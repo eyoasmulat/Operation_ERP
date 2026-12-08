@@ -12,18 +12,18 @@ import {
     Users,
 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import FlashMessage from '@/components/common/flash-message';
-import PageHeader from '@/components/common/page-header';
-import { Badge } from '@/components/shadcn/badge';
-import { Button } from '@/components/shadcn/button';
+import FlashMessage from '../../components/common/flash-message';
+import PageHeader from '../../components/common/page-header';
+import { Badge } from '../../components/shadcn/badge';
+import { Button } from '../../components/shadcn/button';
 import {
     Select,
     SelectContent,
     SelectItem,
     SelectTrigger,
     SelectValue,
-} from '@/components/shadcn/select';
-import AppLayout from '@/layouts/app-layout';
+} from '../../components/shadcn/select';
+import AppLayout from '../../layouts/app-layout';
 
 type RadarSummary = {
     overdue_or_blocked_tasks: number;
@@ -97,6 +97,8 @@ type Props = {
     };
     filters: {
         unit_id: string;
+        date_from: string;
+        date_to: string;
     };
 };
 
@@ -117,13 +119,56 @@ const BAND_STYLES: Record<WorkloadRow['band'], { label: string; className: strin
 
 export default function OperationsCommandRadar({ radar, filters }: Props) {
     const [collapsedTeams, setCollapsedTeams] = useState<Record<string, boolean>>({});
+    const [dateDraftOverride, setDateDraftOverride] = useState<{ from: string; to: string } | null>(null);
+    const [dateError, setDateError] = useState<string | null>(null);
+
+    const dateDraft = dateDraftOverride ?? {
+        from: filters.date_from ?? '',
+        to: filters.date_to ?? '',
+    };
+
+    function applyFilters(next: { unit_id?: string; date_from?: string; date_to?: string; resetWeek?: boolean }) {
+        setDateError(null);
+        const unit = next.unit_id !== undefined ? next.unit_id : filters.unit_id;
+        const params: Record<string, string> = {};
+
+        if (unit && unit !== 'all') {
+            params.unit_id = unit;
+        }
+
+        if (!next.resetWeek) {
+            params.date_from = next.date_from !== undefined ? next.date_from : filters.date_from;
+            params.date_to = next.date_to !== undefined ? next.date_to : filters.date_to;
+        }
+
+        router.get('/operations/command', params, {
+            preserveState: true,
+            replace: true,
+            onSuccess: () => setDateDraftOverride(null),
+        });
+    }
 
     function changeUnitFilter(value: string) {
-        router.get(
-            '/operations/command',
-            value === 'all' ? {} : { unit_id: value },
-            { preserveState: true, replace: true },
-        );
+        applyFilters({ unit_id: value });
+    }
+
+    function applyDateFilter() {
+        if (dateDraft.from && dateDraft.to && dateDraft.from > dateDraft.to) {
+            setDateError('The start date must be on or before the end date.');
+            return;
+        }
+
+        applyFilters({ date_from: dateDraft.from, date_to: dateDraft.to });
+    }
+
+    function clearDateFilter() {
+        setDateDraftOverride({ from: '', to: '' });
+        applyFilters({ date_from: '', date_to: '' });
+    }
+
+    function resetToCurrentWeek() {
+        setDateDraftOverride(null);
+        applyFilters({ resetWeek: true });
     }
 
     function toggleTeam(team: string) {
@@ -142,6 +187,35 @@ export default function OperationsCommandRadar({ radar, filters }: Props) {
                     description="Live exception radar across your scoped teams: blocked or overdue tasks, at-risk projects, unanswered monitoring questions, and workload balance."
                     actions={
                         <div className="flex flex-wrap items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-border bg-card px-2 py-1">
+                                <Calendar className="size-3.5 text-muted-foreground" aria-hidden />
+                                <input
+                                    type="date"
+                                    aria-label="Date from"
+                                    value={dateDraft.from}
+                                    onChange={(e) => setDateDraftOverride({ ...dateDraft, from: e.target.value })}
+                                    className="h-7 rounded border border-border bg-background px-2 text-xs text-foreground"
+                                />
+                                <span className="text-xs text-muted-foreground">to</span>
+                                <input
+                                    type="date"
+                                    aria-label="Date to"
+                                    value={dateDraft.to}
+                                    onChange={(e) => setDateDraftOverride({ ...dateDraft, to: e.target.value })}
+                                    className="h-7 rounded border border-border bg-background px-2 text-xs text-foreground"
+                                />
+                                <Button type="button" variant="outline" size="sm" className="h-7 px-2 text-xs" onClick={applyDateFilter}>
+                                    Apply
+                                </Button>
+                                <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={resetToCurrentWeek}>
+                                    This week
+                                </Button>
+                                {(dateDraft.from || dateDraft.to) && (
+                                    <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={clearDateFilter}>
+                                        Clear
+                                    </Button>
+                                )}
+                            </div>
                             {radar.units.length > 0 && (
                                 <div className="w-[210px]">
                                     <Select
@@ -171,6 +245,12 @@ export default function OperationsCommandRadar({ radar, filters }: Props) {
                         </div>
                     }
                 />
+
+                {dateError && (
+                    <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
+                        {dateError}
+                    </p>
+                )}
 
                 <FlashMessage />
 
@@ -378,9 +458,8 @@ export default function OperationsCommandRadar({ radar, filters }: Props) {
                                                     <>
                                                         <span>·</span>
                                                         <span
-                                                            className={`inline-flex items-center gap-1 ${
-                                                                proj.overdue ? 'font-medium text-rose-600' : ''
-                                                            }`}
+                                                            className={`inline-flex items-center gap-1 ${proj.overdue ? 'font-medium text-rose-600' : ''
+                                                                }`}
                                                         >
                                                             <Calendar className="size-3" />
                                                             {proj.planned_end_date}
@@ -509,11 +588,10 @@ export default function OperationsCommandRadar({ radar, filters }: Props) {
                                                         {row.blocked_count}
                                                     </td>
                                                     <td
-                                                        className={`px-3 py-2.5 text-right font-mono ${
-                                                            row.overdue_count > 0
+                                                        className={`px-3 py-2.5 text-right font-mono ${row.overdue_count > 0
                                                                 ? 'font-semibold text-rose-600'
                                                                 : 'text-muted-foreground'
-                                                        }`}
+                                                            }`}
                                                     >
                                                         {row.overdue_count}
                                                     </td>

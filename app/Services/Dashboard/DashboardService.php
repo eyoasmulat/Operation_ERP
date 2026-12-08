@@ -17,20 +17,24 @@ use App\Models\Task;
 use App\Models\TaskStatusHistory;
 use App\Models\TicketStatusHistory;
 use App\Models\User;
+use App\Models\WeeklyCommitment;
+use App\Models\WeeklyPlan;
 use App\Services\StatusTransitions;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 
 final class DashboardService
 {
     /** Panel widgets: key => [label, permissions of which at least one is needed (empty = anyone)]. */
     private const PANELS = [
+        'panel.approvals' => ['Waiting on your approval', ['weekly_plans.approve_plan', 'weekly_plans.review_commitment', 'leave.approve', 'procurement_requisitions.approve']],
         'panel.my_work' => ['My work', ['tasks.view']],
         'panel.deadlines' => ['Upcoming deadlines', ['tasks.view']],
         'panel.attention' => ['Needs attention', ['tasks.view', 'tickets.view']],
-        'panel.activity' => ['Recent activity', ['tasks.view', 'tickets.view']],
+        'panel.activity' => ['Recent activity', ['tasks.view', 'tickets.view', 'weekly_plans.view', 'procurement_orders.view', 'crm_leads.view']],
         'panel.notifications' => ['Notifications and reminders', []],
         'panel.team_performance' => ['Team and department performance', ['tasks.view']],
         'panel.chart_tasks' => ['Tasks by status', ['tasks.view']],
@@ -217,6 +221,7 @@ final class DashboardService
     private function panel(string $key, DashboardContext $c): mixed
     {
         return match ($key) {
+            'panel.approvals' => $this->approvals($c),
             'panel.my_work' => $this->myWork($c),
             'panel.deadlines' => $this->deadlines($c),
             'panel.attention' => $this->attention($c),
@@ -244,6 +249,166 @@ final class DashboardService
     private function limit(): int
     {
         return max(1, (int) config('dashboard.list_limit', 6));
+    }
+
+    /**
+     * Actionable items waiting on the viewer's review/approval, strictly filtered by module scope and record Policy/Gate.
+     *
+     * @return array{total: int, items: list<array<string, mixed>>}
+     */
+    private function approvals(DashboardContext $c): array
+    {
+        $limit = $this->limit();
+        $items = [];
+        $total = 0;
+
+        if ($this->access->capable($c->user, 'weekly_plans.approve_plan', includeImplied: false)) {
+            $planQuery = WeeklyPlan::query()
+                ->visibleTo($c->user)
+                ->where('weekly_plans.status', 'pending_approval')
+                ->when($c->unitId !== null, fn (Builder $q) => $q->where('weekly_plans.organizational_unit_id', $c->unitId))
+                ->with(['owner:id,name', 'organizationalUnit:id,name', 'project:id,name'])
+                ->latest('weekly_plans.id');
+
+            foreach ($planQuery->limit($limit * 3)->get() as $plan) {
+                if ((int) $plan->owner_user_id === (int) $c->user->getKey()) {
+                    continue;
+                }
+                if (! Gate::forUser($c->user)->allows('approvePlan', $plan)) {
+                    continue;
+                }
+
+                $total++;
+                $items[] = [
+                    'id' => 'weekly_plan:'.$plan->id,
+                    'kind' => 'Weekly Plan',
+                    'tone' => 'warning',
+                    'title' => "{$plan->plan_number} · {$plan->title}",
+                    'meta' => trim(($plan->owner?->name ?? 'Team').' · '.($plan->organizationalUnit?->name ?? $plan->project?->name ?? '')),
+                    'at' => $plan->updated_at?->toIso8601String(),
+                    'href' => '/weekly-plans/'.$plan->id,
+                    'approve_url' => "/dashboard/actions/weekly-plans/{$plan->id}/approve",
+                    'action_hint' => null,
+                ];
+            }
+        }
+
+        if ($this->access->capable($c->user, 'weekly_plans.review_commitment', includeImplied: false)) {
+            $activePlans = WeeklyPlan::query()
+                ->visibleTo($c->user)
+                ->where('weekly_plans.status', 'active')
+                ->when($c->unitId !== null, fn (Builder $q) => $q->where('weekly_plans.organizational_unit_id', $c->unitId))
+                ->select('weekly_plans.id');
+
+            $commitments = WeeklyCommitment::query()
+                ->whereIn('weekly_plan_id', $activePlans)
+                ->where('status', 'submitted')
+                ->where(fn (Builder $q) => $q->whereNull('assignee_user_id')->orWhere('assignee_user_id', '!=', $c->user->getKey()))
+                ->with(['plan', 'assignee:id,name', 'task:id,status', 'evidence:id,weekly_commitment_id'])
+                ->latest('id')
+                ->limit($limit * 3)
+                ->get();
+
+            $requireEvidenceAck = (bool) config('weekly_plans.evidence.require_evidence_acknowledged_on_approve', true);
+
+            foreach ($commitments as $cm) {
+                if ($cm->plan === null || ! Gate::forUser($c->user)->allows('reviewCommitment', $cm->plan)) {
+                    continue;
+                }
+
+                $taskBlocks = $cm->linkedTaskBlocksApprove();
+                $needsEvidenceAck = $requireEvidenceAck
+                    && ($cm->requires_evidence || $cm->evidence->isNotEmpty())
+                    && $cm->evidence_acknowledged_at === null;
+
+                $total++;
+                $items[] = [
+                    'id' => 'commitment:'.$cm->id,
+                    'kind' => 'Deliverable',
+                    'tone' => 'primary',
+                    'title' => $cm->title,
+                    'meta' => trim(($cm->assignee?->name ?? 'Unassigned').' · '.($cm->plan->plan_number ?? '')),
+                    'at' => $cm->updated_at?->toIso8601String(),
+                    'href' => '/weekly-plans/'.$cm->weekly_plan_id,
+                    'approve_url' => (! $taskBlocks && ! $needsEvidenceAck) ? "/dashboard/actions/commitments/{$cm->id}/approve" : null,
+                    'action_hint' => $taskBlocks ? 'Linked task open' : ($needsEvidenceAck ? 'Review evidence' : null),
+                ];
+            }
+        }
+
+        if ($this->access->capable($c->user, 'leave.approve', includeImplied: false)) {
+            $leaves = LeaveRequest::query()
+                ->where('status', LeaveRequest::PENDING)
+                ->whereHas(
+                    'employee',
+                    fn (Builder $e) => $e->withTrashed()
+                        ->accessibleBy($c->user, 'leave.approve')
+                        ->when($c->unitId !== null, fn (Builder $u) => $u->where('organizational_unit_id', $c->unitId)),
+                )
+                ->with(['employee:id,full_name,user_id,organizational_unit_id,deleted_at', 'type:id,name'])
+                ->latest('id')
+                ->limit($limit * 3)
+                ->get();
+
+            foreach ($leaves as $lr) {
+                if (! Gate::forUser($c->user)->allows('approve', $lr)) {
+                    continue;
+                }
+
+                $dates = ($lr->start_date?->toDateString() ?? '').' – '.($lr->end_date?->toDateString() ?? '');
+                $total++;
+                $items[] = [
+                    'id' => 'leave:'.$lr->id,
+                    'kind' => 'Leave Request',
+                    'tone' => 'primary',
+                    'title' => (string) ($lr->employee?->full_name ?? ('Employee #'.$lr->employee_profile_id)),
+                    'meta' => trim(($lr->type?->name ?? 'Leave').' · '.$dates),
+                    'at' => $lr->created_at?->toIso8601String(),
+                    'href' => '/leave/'.$lr->id,
+                    'approve_url' => "/dashboard/actions/leave/{$lr->id}/approve",
+                    'action_hint' => null,
+                ];
+            }
+        }
+
+        if ($this->access->capable($c->user, 'procurement_requisitions.approve', includeImplied: false)) {
+            $reach = $this->access->reach($c->user, 'procurement_requisitions.approve');
+            $reqQuery = ProcurementRequisition::query()
+                ->where('status', RequisitionStatus::Submitted)
+                ->where('requested_by_user_id', '!=', $c->user->getKey())
+                ->when($c->unitId !== null, fn (Builder $q) => $q->where('organizational_unit_id', $c->unitId));
+
+            if (! $reach->unrestricted) {
+                $allowedUnits = array_values(array_diff($reach->unitIds, $reach->excludedUnitIds));
+                $reqQuery->whereIn('organizational_unit_id', $allowedUnits === [] ? [-1] : $allowedUnits);
+            }
+
+            foreach ($reqQuery->with(['requester:id,name', 'organizationalUnit:id,name'])->latest('id')->limit($limit * 3)->get() as $req) {
+                if (! Gate::forUser($c->user)->allows('approve', $req)) {
+                    continue;
+                }
+
+                $total++;
+                $items[] = [
+                    'id' => 'requisition:'.$req->id,
+                    'kind' => 'Requisition',
+                    'tone' => 'warning',
+                    'title' => "{$req->requisition_number} · {$req->title}",
+                    'meta' => trim(($req->requester?->name ?? 'Requester').' · '.number_format((float) $req->estimated_total, 2).' '.$req->currency),
+                    'at' => ($req->submitted_at ?? $req->updated_at)?->toIso8601String(),
+                    'href' => '/procurement/requisitions/'.$req->id,
+                    'approve_url' => "/dashboard/actions/requisitions/{$req->id}/approve",
+                    'action_hint' => null,
+                ];
+            }
+        }
+
+        usort($items, fn (array $a, array $b) => strcmp((string) ($b['at'] ?? ''), (string) ($a['at'] ?? '')));
+
+        return [
+            'total' => $total,
+            'items' => array_slice($items, 0, $limit * 2),
+        ];
     }
 
     /** @return array{href: string, rows: list<array<string, mixed>>} */
@@ -306,11 +471,6 @@ final class DashboardService
             $blocked = $this->metrics->get('tasks.blocked');
 
             foreach ($overdue->builder($c)->orderBy('tasks.due_date')->limit($limit)->get(['tasks.id', 'tasks.task_number', 'tasks.title', 'tasks.due_date']) as $t) {
-                $items[] = ['type' => 'Overdue task', 'tone' => 'danger', 'title' => "{$t->task_number} · {$t->title}", 'meta' => 'Due '.$t->due_date?->toDateString(), 'href' => $c->withDateParams('/tasks/'.$t->id)];
-            }
-
-            foreach ($blocked->builder($c)->orderBy('tasks.due_date')->limit($limit)->get(['tasks.id', 'tasks.task_number', 'tasks.title', 'tasks.due_date']) as $t) {
-                $items[] = ['type' => 'Blocked task', 'tone' => 'warning', 'title' => "{$t->task_number} · {$t->title}", 'meta' => 'Due '.$t->due_date?->toDateString(), 'href' => $c->withDateParams('/tasks/'.$t->id)];
                 $items[] = ['type' => 'Overdue task', 'tone' => 'danger', 'title' => "{$t->task_number} · {$t->title}", 'meta' => 'Due '.$t->due_date?->toDateString(), 'href' => '/tasks/'.$t->id];
             }
 
@@ -321,7 +481,6 @@ final class DashboardService
 
         if ($this->access->capable($c->user, 'tickets.view', includeImplied: false)) {
             foreach ($this->metrics->get('tickets.critical')->builder($c)->orderByDesc('tickets.id')->limit($limit)->get(['tickets.id', 'tickets.ticket_number', 'tickets.title']) as $t) {
-                $items[] = ['type' => 'Critical ticket', 'tone' => 'danger', 'title' => "{$t->ticket_number} · {$t->title}", 'meta' => 'Critical severity', 'href' => $c->withDateParams('/tickets/'.$t->id)];
                 $items[] = ['type' => 'Critical ticket', 'tone' => 'danger', 'title' => "{$t->ticket_number} · {$t->title}", 'meta' => 'Critical severity', 'href' => '/tickets/'.$t->id];
             }
         }
@@ -343,11 +502,9 @@ final class DashboardService
                 TaskStatusHistory::query()->whereIn('task_id', $visible)
             )->with(['task:id,task_number,title', 'changedBy:id,name'])
                 ->latest('id')->limit($limit)->get()
-                ->each(function (TaskStatusHistory $h) use (&$events, $taskLabels, $c): void {
+                ->each(function (TaskStatusHistory $h) use (&$events, $taskLabels): void {
                     $events[] = [
                         'at' => $h->created_at?->toIso8601String(),
-                        'text' => ($h->changedBy?->name ?? 'System').' moved '.($h->task?->task_number ?? 'a task').' to '.($taskLabels[$h->to_status] ?? $h->to_status),
-                        'href' => $h->task_id ? $c->withDateParams('/tasks/'.$h->task_id) : null,
                         'text' => ($h->changedBy?->name ?? 'System').' moved '.($h->task?->task_number ?? 'a task').' to '.($taskLabels[$h->to_status] ?? $h->to_status),
                         'href' => $h->task_id ? '/tasks/'.$h->task_id : null,
                     ];
@@ -362,13 +519,78 @@ final class DashboardService
                 TicketStatusHistory::query()->whereIn('ticket_id', $visible)
             )->with(['ticket:id,ticket_number,title', 'changedBy:id,name'])
                 ->latest('id')->limit($limit)->get()
-                ->each(function (TicketStatusHistory $h) use (&$events, $ticketLabels, $c): void {
+                ->each(function (TicketStatusHistory $h) use (&$events, $ticketLabels): void {
                     $events[] = [
                         'at' => $h->created_at?->toIso8601String(),
                         'text' => ($h->changedBy?->name ?? 'System').' moved '.($h->ticket?->ticket_number ?? 'a ticket').' to '.($ticketLabels[$h->to_status] ?? $h->to_status),
-                        'href' => $h->ticket_id ? $c->withDateParams('/tickets/'.$h->ticket_id) : null,
-                        'text' => ($h->changedBy?->name ?? 'System').' moved '.($h->ticket?->ticket_number ?? 'a ticket').' to '.($ticketLabels[$h->to_status] ?? $h->to_status),
                         'href' => $h->ticket_id ? '/tickets/'.$h->ticket_id : null,
+                    ];
+                });
+        }
+
+        if ($this->access->capable($c->user, 'weekly_plans.view', includeImplied: false)) {
+            $c->constrainCreated(
+                WeeklyPlan::query()
+                    ->visibleTo($c->user)
+                    ->whereIn('weekly_plans.status', ['pending_approval', 'active', 'closed'])
+                    ->when($c->unitId !== null, fn (Builder $q) => $q->where('weekly_plans.organizational_unit_id', $c->unitId))
+            )->with('owner:id,name')
+                ->latest('weekly_plans.updated_at')->limit($limit)->get()
+                ->each(function (WeeklyPlan $p) use (&$events): void {
+                    $verb = match ($p->status) {
+                        'pending_approval' => 'submitted weekly plan',
+                        'active' => 'activated weekly plan',
+                        default => 'closed weekly plan',
+                    };
+                    $events[] = [
+                        'at' => $p->updated_at?->toIso8601String(),
+                        'text' => ($p->owner?->name ?? 'Team')." {$verb} {$p->plan_number}",
+                        'href' => '/weekly-plans/'.$p->id,
+                    ];
+                });
+        }
+
+        if ($this->access->capable($c->user, 'procurement_orders.view', includeImplied: false)) {
+            $reach = $this->access->reach($c->user, 'procurement_orders.view');
+            $poQuery = $c->constrainCreated(
+                ProcurementOrder::query()
+                    ->when(
+                        $c->unitId !== null,
+                        fn (Builder $q) => $q->whereHas('requisition', fn (Builder $r) => $r->where('organizational_unit_id', $c->unitId)),
+                    )
+            );
+
+            if (! $reach->unrestricted) {
+                $allowedUnits = array_values(array_diff($reach->unitIds, $reach->excludedUnitIds));
+                $poQuery->where(function (Builder $q) use ($c, $allowedUnits): void {
+                    $q->where('created_by', $c->user->getKey())
+                        ->orWhereHas('requisition', fn (Builder $r) => $r->whereIn('organizational_unit_id', $allowedUnits === [] ? [-1] : $allowedUnits));
+                });
+            }
+
+            $poQuery->with('creator:id,name')
+                ->latest('id')->limit($limit)->get()
+                ->each(function (ProcurementOrder $po) use (&$events): void {
+                    $statusLabel = $po->status?->value ?? (string) $po->status;
+                    $events[] = [
+                        'at' => $po->updated_at?->toIso8601String(),
+                        'text' => ($po->creator?->name ?? 'Procurement')." updated order {$po->po_number} ({$statusLabel})",
+                        'href' => '/procurement/orders/'.$po->id,
+                    ];
+                });
+        }
+
+        if ($this->access->capable($c->user, 'crm_leads.view', includeImplied: false)) {
+            $c->constrainCreated(
+                Lead::query()
+                    ->accessibleBy($c->user, 'crm_leads.view')
+                    ->when($c->unitId !== null, fn (Builder $q) => $q->where('organizational_unit_id', $c->unitId))
+            )->latest('id')->limit($limit)->get()
+                ->each(function (Lead $lead) use (&$events): void {
+                    $events[] = [
+                        'at' => $lead->created_at?->toIso8601String(),
+                        'text' => 'New CRM lead captured: '.$lead->fullName(),
+                        'href' => '/crm/leads/'.$lead->id,
                     ];
                 });
         }

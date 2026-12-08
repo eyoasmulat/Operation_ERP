@@ -1,53 +1,125 @@
 import { Link, router, usePage } from '@inertiajs/react';
 import { Bell } from 'lucide-react';
-import { useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/shadcn/button';
 import { getEcho } from '@/lib/echo';
 import type { SharedProps } from '../../types';
 
+const PULSE_INTERVAL_MS = 5_000;
+
 export default function NotificationBell() {
     const { notifications, auth } = usePage<SharedProps>().props;
-    const unread = notifications?.unread_count ?? 0;
+    const serverUnread = notifications?.unread_count ?? 0;
+    const [optimisticUnread, setOptimisticUnread] = useState<number | null>(null);
+    const unread = optimisticUnread ?? serverUnread;
     const userId = auth.user?.id;
+    const lastUnreadRef = useRef<number>(serverUnread);
+    const lastLatestIdRef = useRef<string | null | undefined>(undefined);
+    const checkingRef = useRef(false);
 
-    // Real time: the server pings this person's private channel when a notification is stored.
-    // Without Reverb configured nothing happens and the count updates on the next page visit, as before.
     useEffect(() => {
-        const echo = getEcho();
+        lastUnreadRef.current = serverUnread;
+        setOptimisticUnread(null);
+    }, [serverUnread]);
 
-        if (!echo || !userId) {
+    useEffect(() => {
+        if (!userId) {
             return;
         }
 
-        let timer: number | undefined;
-
-        const refresh = () => {
-            window.clearTimeout(timer);
-            timer = window.setTimeout(() => {
-                if (window.location.pathname === '/notifications') {
-                    router.reload(); // the inbox list too (reloads always preserve scroll/state)
-                } else {
-                    router.reload({ only: ['notifications'] }); // just the bell count
-                }
-            }, 300);
-        };
-
-        const name = `App.Models.User.${userId}`;
-
-        echo.private(name).listen('.notifications.changed', refresh);
-
-        const visible = () => {
-            if (document.visibilityState === 'visible') {
-                refresh();
+        const syncInertiaProps = () => {
+            if (window.location.pathname === '/notifications') {
+                router.reload();
+            } else if (window.location.pathname === '/dashboard') {
+                router.reload({ only: ['notifications', 'dashboard'] });
+            } else {
+                router.reload({ only: ['notifications'] });
             }
         };
 
-        document.addEventListener('visibilitychange', visible);
+        const checkPulse = async () => {
+            if (checkingRef.current || document.visibilityState !== 'visible') {
+                return;
+            }
+
+            checkingRef.current = true;
+            try {
+                const res = await fetch('/notifications/pulse', {
+                    method: 'GET',
+                    credentials: 'same-origin',
+                    headers: {
+                        Accept: 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest',
+                    },
+                });
+
+                if (!res.ok) {
+                    return;
+                }
+
+                const data = (await res.json()) as { unread_count?: number; latest_id?: string | null };
+                const nextCount = typeof data.unread_count === 'number' ? data.unread_count : lastUnreadRef.current;
+                const nextLatest = data.latest_id ?? null;
+                const isFirstSeed = lastLatestIdRef.current === undefined;
+
+                const countChanged = nextCount !== lastUnreadRef.current;
+                const latestChanged = !isFirstSeed && nextLatest !== lastLatestIdRef.current;
+
+                lastUnreadRef.current = nextCount;
+                lastLatestIdRef.current = nextLatest;
+
+                if (countChanged || latestChanged) {
+                    setOptimisticUnread(nextCount);
+                    syncInertiaProps();
+                }
+            } catch {
+                // Ignore transient network hiccups; next 5s tick will retry.
+            } finally {
+                checkingRef.current = false;
+            }
+        };
+
+        const echo = getEcho();
+        let echoTimer: number | undefined;
+        let pulseTimer: number | undefined;
+
+        const onVisible = () => {
+            if (document.visibilityState === 'visible') {
+                void checkPulse();
+            }
+        };
+
+        document.addEventListener('visibilitychange', onVisible);
+        window.addEventListener('focus', onVisible);
+
+        if (echo) {
+            const name = `App.Models.User.${userId}`;
+            const onSocketPing = () => {
+                window.clearTimeout(echoTimer);
+                echoTimer = window.setTimeout(() => {
+                    void checkPulse();
+                }, 100);
+            };
+            echo.private(name).listen('.notifications.changed', onSocketPing);
+
+            return () => {
+                window.clearTimeout(echoTimer);
+                document.removeEventListener('visibilitychange', onVisible);
+                window.removeEventListener('focus', onVisible);
+                echo.leave(name);
+            };
+        }
+
+        // cPanel / zero-daemon mode: lightweight 5s JSON pulse (~45 bytes) that only reloads Inertia when data changes.
+        void checkPulse();
+        pulseTimer = window.setInterval(() => {
+            void checkPulse();
+        }, PULSE_INTERVAL_MS);
 
         return () => {
-            window.clearTimeout(timer);
-            document.removeEventListener('visibilitychange', visible);
-            echo.leave(name);
+            window.clearInterval(pulseTimer);
+            document.removeEventListener('visibilitychange', onVisible);
+            window.removeEventListener('focus', onVisible);
         };
     }, [userId]);
 

@@ -27,6 +27,9 @@ type Commitment = {
     overdue: boolean;
     progress_percent: number | null;
     check_in_notes?: string | null;
+    reviewed_by?: string | null;
+    reviewed_at?: string | null;
+    review_notes?: string | null;
     estimated_hours: string | number | null;
     requires_evidence: boolean;
     terminal: boolean;
@@ -537,6 +540,30 @@ function CommitmentCard({ c }: { c: Commitment }) {
                         <span className="text-xs font-semibold text-muted-foreground">{c.progress_percent}%</span>
                     </div>
                 )}
+
+                {(c.reviewed_by || c.reviewed_at || c.review_notes) &&
+                    (c.status === 'approved' || c.status === 'returned' || Boolean(c.review_notes)) && (
+                        <div
+                            className={
+                                c.status === 'approved'
+                                    ? 'mt-3 rounded-lg border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-xs text-emerald-700'
+                                    : 'mt-3 rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs text-amber-800'
+                            }
+                        >
+                            {(c.reviewed_by || c.reviewed_at) && (
+                                <p className="font-medium">
+                                    {c.status === 'approved' ? 'Approved' : 'Returned'}
+                                    {c.reviewed_by ? ` by ${c.reviewed_by}` : ''}
+                                    {c.reviewed_at ? ` · ${c.reviewed_at}` : ''}
+                                </p>
+                            )}
+                            {c.review_notes && (
+                                <p className={c.reviewed_by || c.reviewed_at ? 'mt-0.5' : 'font-medium'}>
+                                    Manager Feedback: {c.review_notes}
+                                </p>
+                            )}
+                        </div>
+                    )}
 
                 <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-muted-foreground">
                     {c.due_date && (

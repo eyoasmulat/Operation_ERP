@@ -1,6 +1,7 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import {
     Activity,
+    Calendar,
     CheckCircle2,
     Clock,
     Download,
@@ -40,6 +41,8 @@ type Props = {
         item_type: string;
         unit_id: string;
         project_id: string;
+        date_from: string;
+        date_to: string;
     };
     statuses: Record<string, string>;
     can: { review: boolean };
@@ -66,6 +69,11 @@ export default function OperationsMonitoringBoard({
     const [itemType, setItemType] = useState(filters.item_type || 'all');
     const [unitId, setUnitId] = useState(filters.unit_id || 'all');
     const [projectId, setProjectId] = useState(filters.project_id || 'all');
+    const [dateFrom, setDateFrom] = useState(filters.date_from ?? '');
+    const [dateTo, setDateTo] = useState(filters.date_to ?? '');
+    const [dateDraftFrom, setDateDraftFrom] = useState(filters.date_from ?? '');
+    const [dateDraftTo, setDateDraftTo] = useState(filters.date_to ?? '');
+    const [dateError, setDateError] = useState<string | null>(null);
     const [reloadKey, setReloadKey] = useState(0);
 
     const [askTarget, setAskTarget] = useState<{ id: number; title: string; type: string } | null>(null);
@@ -77,9 +85,68 @@ export default function OperationsMonitoringBoard({
             item_type: itemType === 'all' ? '' : itemType,
             unit_id: unitId === 'all' ? '' : unitId,
             project_id: projectId === 'all' ? '' : projectId,
+            date_from: dateFrom,
+            date_to: dateTo,
         }),
-        [status, itemType, unitId, projectId],
+        [status, itemType, unitId, projectId, dateFrom, dateTo],
     );
+
+    function syncCountsForDates(nextFrom: string, nextTo: string, resetWeek = false) {
+        setDateError(null);
+        const query: Record<string, string> = {};
+        if (status !== 'all') {
+            query.status = status;
+        }
+        if (itemType !== 'all') {
+            query.item_type = itemType;
+        }
+        if (unitId !== 'all') {
+            query.unit_id = unitId;
+        }
+        if (projectId !== 'all') {
+            query.project_id = projectId;
+        }
+        if (!resetWeek) {
+            query.date_from = nextFrom;
+            query.date_to = nextTo;
+        }
+
+        router.get('/projects/escalations', query, {
+            only: ['counts', 'filters'],
+            preserveState: true,
+            preserveScroll: true,
+            replace: true,
+            onSuccess: (page) => {
+                const nextFilters = (page.props as unknown as Props).filters;
+                setDateFrom(nextFilters.date_from ?? '');
+                setDateTo(nextFilters.date_to ?? '');
+                setDateDraftFrom(nextFilters.date_from ?? '');
+                setDateDraftTo(nextFilters.date_to ?? '');
+            },
+        });
+    }
+
+    function applyDateFilter() {
+        if (dateDraftFrom && dateDraftTo && dateDraftFrom > dateDraftTo) {
+            setDateError('The start date must be on or before the end date.');
+            return;
+        }
+        setDateFrom(dateDraftFrom);
+        setDateTo(dateDraftTo);
+        syncCountsForDates(dateDraftFrom, dateDraftTo);
+    }
+
+    function clearDateFilter() {
+        setDateDraftFrom('');
+        setDateDraftTo('');
+        setDateFrom('');
+        setDateTo('');
+        syncCountsForDates('', '');
+    }
+
+    function resetToCurrentWeek() {
+        syncCountsForDates('', '', true);
+    }
 
     function handleTableAction(action: string, data: DOMStringMap) {
         const id = Number(data.id || 0);
@@ -164,6 +231,8 @@ export default function OperationsMonitoringBoard({
             ...(tableParams.item_type ? { item_type: tableParams.item_type } : {}),
             ...(tableParams.unit_id ? { unit_id: tableParams.unit_id } : {}),
             ...(tableParams.project_id ? { project_id: tableParams.project_id } : {}),
+            date_from: tableParams.date_from,
+            date_to: tableParams.date_to,
         });
         return `/projects/escalations/export?${qs.toString()}`;
     };
@@ -210,6 +279,12 @@ export default function OperationsMonitoringBoard({
                 />
 
                 <FlashMessage />
+
+                {dateError && (
+                    <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
+                        {dateError}
+                    </p>
+                )}
 
                 {/* Clickable Status Summary Cards */}
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -320,6 +395,36 @@ export default function OperationsMonitoringBoard({
                                     </Select>
                                 </div>
                             )}
+
+                            <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-border bg-background px-2 py-1">
+                                <Calendar className="size-3.5 text-muted-foreground" aria-hidden />
+                                <input
+                                    type="date"
+                                    aria-label="Date from"
+                                    value={dateDraftFrom}
+                                    onChange={(e) => setDateDraftFrom(e.target.value)}
+                                    className="h-7 rounded border border-border bg-background px-2 text-xs text-foreground"
+                                />
+                                <span className="text-xs text-muted-foreground">to</span>
+                                <input
+                                    type="date"
+                                    aria-label="Date to"
+                                    value={dateDraftTo}
+                                    onChange={(e) => setDateDraftTo(e.target.value)}
+                                    className="h-7 rounded border border-border bg-background px-2 text-xs text-foreground"
+                                />
+                                <Button type="button" variant="outline" size="sm" className="h-7 px-2 text-xs" onClick={applyDateFilter}>
+                                    Apply
+                                </Button>
+                                <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={resetToCurrentWeek}>
+                                    This week
+                                </Button>
+                                {(dateDraftFrom || dateDraftTo) && (
+                                    <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={clearDateFilter}>
+                                        Clear
+                                    </Button>
+                                )}
+                            </div>
 
                             {hasActiveFilters && (
                                 <Button
