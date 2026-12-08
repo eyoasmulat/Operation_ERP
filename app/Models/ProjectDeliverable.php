@@ -23,7 +23,10 @@ class ProjectDeliverable extends Model
 
     protected function casts(): array
     {
-        return ['accepted_at' => 'datetime'];
+        return [
+            'accepted_at' => 'datetime',
+            'progress_weight' => 'integer',
+        ];
     }
 
     protected function dueDate(): Attribute

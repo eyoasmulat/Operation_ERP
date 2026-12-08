@@ -22,11 +22,13 @@ class TaskServiceProvider extends ServiceProvider
             'view' => ['label' => 'View tasks', 'description' => 'See tasks. Ceiling for the other task permissions; project tasks also need access to the parent project.'],
             'create' => ['label' => 'Create tasks', 'description' => 'Create tasks and subtasks. The organization or parent project must be within the chosen scope.'],
             'update' => ['label' => 'Edit tasks', 'description' => 'Edit tasks, subtasks, checklist, attachments and dependencies.'],
-            'assign' => ['label' => 'Assign task people', 'description' => 'Choose owner, assignee, reviewer and collaborators, within the parent project.'],
+            'assign' => ['label' => 'Assign task people', 'description' => 'Choose owner, assignee and collaborators, within the parent project.'],
+            'assign_reviewer' => ['label' => 'Choose task reviewer', 'description' => 'Choose a task reviewer from eligible reviewers when creating or editing an open task.'],
+            'estimate' => ['label' => 'Size tasks (weight, category & effort)', 'description' => 'Assign task category, progress weight (1–100) and optional estimated hours. Users with this permission appear in the task reviewer dropdown.'],
             'change_status' => ['label' => 'Change task status', 'description' => 'Move a task through its workflow (start, submit, block, cancel).'],
             'review' => ['label' => 'Review tasks', 'description' => 'Mark submitted work reviewed, reject it or return it. Never for a task the person is assigned to. A task’s named reviewer has this for that task.'],
             'approve' => ['label' => 'Approve tasks', 'description' => 'Give final approval (Completed). Never for a task the person is assigned to. Needs matching view scope.', 'sensitive' => true],
-            'manage_settings' => ['label' => 'Manage task settings', 'description' => 'Manage task priorities, deadlines and task configuration.'],
+            'manage_settings' => ['label' => 'Manage task settings', 'description' => 'Manage task categories, priorities, deadlines and task configuration.'],
         ]);
 
         // Workflow rules decide who may approve what, so editing them is an administrative permission.
@@ -52,14 +54,14 @@ class TaskServiceProvider extends ServiceProvider
 
         $scopes->register(new TaskScope(
             'task_owner',
-            ['tasks.view', 'tasks.update', 'tasks.assign', 'tasks.change_status'],
+            ['tasks.view', 'tasks.update', 'tasks.assign', 'tasks.assign_reviewer', 'tasks.change_status'],
             fn (User $u) => Task::query()->where('owner_user_id', $u->getKey())->pluck('id')->all(),
         ));
 
-        // The named reviewer decides on that one task; the service still refuses it for the assignee.
+        // The named reviewer decides and sizes that one task; the service still refuses it for the assignee.
         $scopes->register(new TaskScope(
             'task_reviewer',
-            ['tasks.view', 'tasks.change_status', 'tasks.review', 'tasks.approve'],
+            ['tasks.view', 'tasks.change_status', 'tasks.review', 'tasks.approve', 'tasks.estimate'],
             fn (User $u) => Task::query()->where('reviewer_user_id', $u->getKey())->pluck('id')->all(),
         ));
 
@@ -78,7 +80,7 @@ class TaskServiceProvider extends ServiceProvider
 
         $scopes->register(new TaskScope(
             'task_project_manager',
-            ['tasks.view', 'tasks.create', 'tasks.update', 'tasks.assign', 'tasks.change_status'],
+            ['tasks.view', 'tasks.create', 'tasks.update', 'tasks.assign', 'tasks.assign_reviewer', 'tasks.estimate', 'tasks.change_status'],
             fn (User $u) => (new ProjectManagerScope)->userScopeIds($u),
         ));
 

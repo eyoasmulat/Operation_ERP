@@ -37,9 +37,9 @@ class ChatPageController extends Controller
 
         $people = User::query()
             ->where('id', '!=', $request->user()->id)
-            ->whereRaw("LOWER(name) LIKE ? ESCAPE '\\'", [$like])
+            ->whereRaw("LOWER(name) LIKE ? ESCAPE '\\\\'", [$like])
             ->orderBy('name')
-            ->limit(30)
+            ->limit(200)
             ->get(['id', 'name'])
             ->filter(fn (User $user) => $user->can('chat.view'))
             ->take(10)

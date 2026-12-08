@@ -18,12 +18,16 @@ type TaskData = {
     parent_task_id: number | null;
     milestone_id: number | null;
     deliverable_id: number | null;
+    task_category_id?: number | null;
     owner_user_id: number;
     assignee_user_id: number | null;
     reviewer_user_id: number | null;
     collaborator_ids: number[];
     estimated_hours: string | null;
     progress_weight: number;
+    weight_source?: 'category' | 'manual' | 'default' | null;
+    has_subtasks?: boolean;
+    leaf_weight_rollup?: { done: number; total: number; leaf_count: number; is_parent: boolean } | null;
     expected_output: string | null;
     priority: string;
     start_date: string | null;
@@ -40,22 +44,34 @@ type ProjectOption = {
     start_date?: string | null;
     planned_end_date?: string | null;
     people: number[];
+    reviewers?: number[];
     milestones: { id: number; title: string }[];
     deliverables: { id: number; title: string }[];
     tasks: { id: number; label: string }[];
+};
+
+type CategoryOption = {
+    id: number;
+    name: string;
+    weight: number;
+    is_active: boolean;
 };
 
 type TaskFormProps = {
     task: TaskData | null;
     projects: ProjectOption[];
     units: { id: number; name: string }[];
+    unit_reviewers?: Record<number, number[]>;
     users: { id: number; label: string }[];
+    reviewer_users?: { id: number; label: string }[];
     editable_people: number[] | null;
+    editable_reviewers?: number[] | null;
+    categories?: CategoryOption[];
     milestones: { id: number; title: string }[];
     deliverables: { id: number; title: string }[];
     parent_tasks: { id: number; label: string }[];
     priorities: string[];
-    can: { assign: boolean };
+    can: { assign: boolean; assignReviewer?: boolean; estimate?: boolean };
     defaults: {
         owner_user_id: number;
         assignee_user_id?: number | null;
@@ -73,6 +89,7 @@ type FormData = {
     organizational_unit_id: string;
     milestone_id: string;
     deliverable_id: string;
+    task_category_id: string;
     owner_user_id: string;
     assignee_user_id: string;
     reviewer_user_id: string;
@@ -188,8 +205,27 @@ function StepMarker({ number, complete }: { number: string; complete: boolean })
 /* ------------------------------------------------------------------ */
 
 export default function TaskForm() {
-    const { task, projects, units, users, editable_people, milestones, deliverables, parent_tasks, priorities, can, defaults } = usePage<TaskFormProps>().props;
+    const {
+        task,
+        projects,
+        units,
+        unit_reviewers = {},
+        users,
+        reviewer_users = [],
+        editable_people,
+        editable_reviewers = null,
+        categories = [],
+        milestones,
+        deliverables,
+        parent_tasks,
+        priorities,
+        can,
+        defaults,
+    } = usePage<TaskFormProps>().props;
     const creating = task === null;
+    const canAssignReviewer = can.assignReviewer ?? true;
+    const canEstimate = can.estimate ?? false;
+    const hasSubtasks = Boolean(task?.has_subtasks);
     const [collaboratorsPickerOpen, setCollaboratorsPickerOpen] = useState(false);
 
     const form = useForm<FormData>({
@@ -200,12 +236,13 @@ export default function TaskForm() {
         organizational_unit_id: defaults.organizational_unit_id ? String(defaults.organizational_unit_id) : '',
         milestone_id: task?.milestone_id ? String(task.milestone_id) : '',
         deliverable_id: task?.deliverable_id ? String(task.deliverable_id) : '',
+        task_category_id: task?.task_category_id ? String(task.task_category_id) : '',
         owner_user_id: String(task?.owner_user_id ?? defaults.owner_user_id),
         assignee_user_id: task?.assignee_user_id ? String(task.assignee_user_id) : defaults.assignee_user_id ? String(defaults.assignee_user_id) : '',
         reviewer_user_id: task?.reviewer_user_id ? String(task.reviewer_user_id) : '',
         collaborator_ids: (task?.collaborator_ids ?? []).map(String),
         estimated_hours: task?.estimated_hours ?? '',
-        progress_weight: String(task?.progress_weight ?? 1),
+        progress_weight: task?.weight_source ? String(task.progress_weight) : '',
         expected_output: task?.expected_output ?? '',
         priority: task?.priority ?? 'medium',
         start_date: task?.start_date ?? '',
@@ -249,6 +286,25 @@ export default function TaskForm() {
     const assignees = peopleIds ? users.filter((u) => peopleIds.includes(u.id)) : users;
     const assigneeOptions = assignees.map((u) => ({ value: String(u.id), label: u.label }));
 
+    const selectedUnitId = creating && !selected && form.data.organizational_unit_id ? Number(form.data.organizational_unit_id) : null;
+    const reviewerPoolIds = creating
+        ? (selected?.reviewers ?? (selectedUnitId !== null ? unit_reviewers[selectedUnitId] : undefined))
+        : (editable_reviewers ?? undefined);
+    const filteredReviewers = (reviewerPoolIds ? reviewer_users.filter((u) => reviewerPoolIds.includes(u.id)) : reviewer_users).filter(
+        (u) => String(u.id) !== String(form.data.assignee_user_id) || (!canAssignReviewer && String(u.id) === String(form.data.reviewer_user_id)),
+    );
+    const reviewerOptions = filteredReviewers.map((u) => ({ value: String(u.id), label: u.label }));
+
+    function handleCategoryChange(nextId: string) {
+        form.setData('task_category_id', nextId);
+        if (nextId !== '') {
+            const cat = categories.find((c) => String(c.id) === nextId);
+            if (cat) {
+                form.setData('progress_weight', String(cat.weight));
+            }
+        }
+    }
+
     function submit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
 
@@ -263,7 +319,22 @@ export default function TaskForm() {
         }
 
         form.transform((data) => {
-            const { project_id, organizational_unit_id, owner_user_id, assignee_user_id, due_date, is_recurring, recurrence_pattern, recurrence_interval, recurrence_ends_at, ...rest } = data;
+            const {
+                project_id,
+                organizational_unit_id,
+                owner_user_id,
+                assignee_user_id,
+                reviewer_user_id,
+                task_category_id,
+                progress_weight,
+                estimated_hours,
+                due_date,
+                is_recurring,
+                recurrence_pattern,
+                recurrence_interval,
+                recurrence_ends_at,
+                ...rest
+            } = data;
 
             return {
                 ...rest,
@@ -273,6 +344,9 @@ export default function TaskForm() {
                 recurrence_ends_at: is_recurring && recurrence_ends_at ? recurrence_ends_at : null,
                 ...(creating ? { project_id, organizational_unit_id, due_date } : {}),
                 ...(can.assign ? { owner_user_id, assignee_user_id } : {}),
+                ...(canAssignReviewer ? { reviewer_user_id } : {}),
+                ...(canEstimate ? { estimated_hours } : {}),
+                ...(canEstimate && !hasSubtasks ? { task_category_id, progress_weight } : {}),
             };
         });
 
@@ -694,42 +768,100 @@ export default function TaskForm() {
                             <FieldError message={form.errors.priority} />
                         </div>
 
-                        <div className="grid gap-4 sm:grid-cols-2">
-                            <Field
-                                label="Estimated effort in hours (optional)"
-                                htmlFor="estimated_hours"
-                                error={form.errors.estimated_hours}
-                                hint="Planned hours needed to finish the task."
-                            >
-                                <input
-                                    id="estimated_hours"
-                                    type="number"
-                                    min="0"
-                                    step="0.5"
-                                    placeholder="e.g. 8"
-                                    className={inputClass}
-                                    value={form.data.estimated_hours}
-                                    onChange={(event) => form.setData('estimated_hours', event.target.value)}
-                                />
-                            </Field>
+                        {hasSubtasks ? (
+                            <div className="space-y-3 rounded-xl border border-blue-200 bg-blue-50/70 p-4">
+                                <p className="text-xs font-semibold text-blue-900">
+                                    Subtask weight rollup: {task?.leaf_weight_rollup?.done ?? 0} / {task?.leaf_weight_rollup?.total ?? 0} across{' '}
+                                    {task?.leaf_weight_rollup?.leaf_count ?? 0} leaf subtask(s)
+                                </p>
+                                <p className="text-xs text-blue-800">
+                                    Because this task has subtasks, its weight is calculated automatically from its leaf subtasks rather than set directly.
+                                </p>
+                                {canEstimate && (
+                                    <Field
+                                        label="Estimated effort in hours (optional)"
+                                        htmlFor="estimated_hours"
+                                        error={form.errors.estimated_hours}
+                                        hint="Planned hours needed to finish the task."
+                                    >
+                                        <input
+                                            id="estimated_hours"
+                                            type="number"
+                                            min="0"
+                                            step="0.5"
+                                            placeholder="e.g. 8"
+                                            className={inputClass}
+                                            value={form.data.estimated_hours}
+                                            onChange={(event) => form.setData('estimated_hours', event.target.value)}
+                                        />
+                                    </Field>
+                                )}
+                            </div>
+                        ) : canEstimate ? (
+                            <div className="grid gap-4 sm:grid-cols-3">
+                                <Field
+                                    label="Task category (optional)"
+                                    htmlFor="task_category_id"
+                                    error={form.errors.task_category_id}
+                                    hint="Copies the category’s weight as a frozen snapshot."
+                                >
+                                    <select
+                                        id="task_category_id"
+                                        className={selectClass}
+                                        value={form.data.task_category_id}
+                                        onChange={(e) => handleCategoryChange(e.target.value)}
+                                    >
+                                        <option value="">— Custom / no category —</option>
+                                        {categories.map((c) => (
+                                            <option key={c.id} value={String(c.id)}>
+                                                {c.name} (weight {c.weight})
+                                            </option>
+                                        ))}
+                                    </select>
+                                </Field>
 
-                            <Field
-                                label="Progress weight"
-                                htmlFor="progress_weight"
-                                error={form.errors.progress_weight}
-                                hint="How much this task counts toward project progress. 1 is normal. Ignored when the task has subtasks."
-                            >
-                                <input
-                                    id="progress_weight"
-                                    type="number"
-                                    step="0.01"
-                                    min="0.01"
-                                    className={inputClass}
-                                    value={form.data.progress_weight}
-                                    onChange={(event) => form.setData('progress_weight', event.target.value)}
-                                />
-                            </Field>
-                        </div>
+                                <Field
+                                    label="Progress weight (1–100)"
+                                    htmlFor="progress_weight"
+                                    error={form.errors.progress_weight}
+                                    hint="1–100 scale. Leave blank to keep default (1)."
+                                >
+                                    <input
+                                        id="progress_weight"
+                                        type="number"
+                                        step="1"
+                                        min="1"
+                                        max="100"
+                                        placeholder="1 (default)"
+                                        className={inputClass}
+                                        value={form.data.progress_weight}
+                                        onChange={(event) => form.setData('progress_weight', event.target.value)}
+                                    />
+                                </Field>
+
+                                <Field
+                                    label="Estimated effort in hours (optional)"
+                                    htmlFor="estimated_hours"
+                                    error={form.errors.estimated_hours}
+                                    hint="Planned hours needed to finish the task."
+                                >
+                                    <input
+                                        id="estimated_hours"
+                                        type="number"
+                                        min="0"
+                                        step="0.5"
+                                        placeholder="e.g. 8"
+                                        className={inputClass}
+                                        value={form.data.estimated_hours}
+                                        onChange={(event) => form.setData('estimated_hours', event.target.value)}
+                                    />
+                                </Field>
+                            </div>
+                        ) : (
+                            <p className="rounded-xl border border-border bg-muted/30 px-4 py-3 text-xs text-muted-foreground">
+                                Task category, progress weight (1–100), and optional estimated hours will be set by the assigned Reviewer (default weight is 1 if left unestimated).
+                            </p>
+                        )}
                     </div>
                 </FormSection>
 
@@ -799,20 +931,23 @@ export default function TaskForm() {
                                     <FileCheck className="size-4 text-primary" aria-hidden />
                                     <span className="text-sm font-semibold text-foreground">Reviewer</span>
                                 </div>
-                                <Badge tone="neutral">Optional</Badge>
+                                <Badge tone="neutral">{canAssignReviewer ? 'Optional' : 'Locked'}</Badge>
                             </div>
                             <p className="text-xs leading-snug text-muted-foreground">
-                                Needed before the task can be submitted for review and signed off. The reviewer must be a different person from the assignee.
+                                {canAssignReviewer
+                                    ? 'Only people authorized to size and review tasks in this scope appear here. The reviewer cannot be the assignee.'
+                                    : 'Reviewer selection is locked once the task has been sized or submitted for review.'}
                             </p>
                             <Field label="Reviewer" htmlFor="reviewer_user_id" error={form.errors.reviewer_user_id}>
                                 <SearchableSelect
                                     id="reviewer_user_id"
-                                    options={assigneeOptions}
+                                    options={reviewerOptions}
                                     value={String(form.data.reviewer_user_id)}
                                     onChange={(val) => form.setData('reviewer_user_id', val)}
                                     placeholder="No reviewer"
-                                    searchPlaceholder="Search people…"
-                                    clearable
+                                    searchPlaceholder="Search eligible reviewers…"
+                                    clearable={canAssignReviewer}
+                                    disabled={!canAssignReviewer}
                                     hasError={Boolean(form.errors.reviewer_user_id)}
                                 />
                             </Field>

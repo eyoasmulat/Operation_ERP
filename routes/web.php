@@ -53,6 +53,18 @@ use App\Http\Controllers\Meetings\MeetingExportController;
 use App\Http\Controllers\Meetings\MeetingNoteController;
 use App\Http\Controllers\Meetings\MeetingNoteTableController;
 use App\Http\Controllers\Meetings\MeetingTableController;
+use App\Http\Controllers\MonthlyPlans\MonthlyCommitmentController;
+use App\Http\Controllers\MonthlyPlans\MonthlyCommitmentDependencyController;
+use App\Http\Controllers\MonthlyPlans\MonthlyCommitmentEvidenceController;
+use App\Http\Controllers\MonthlyPlans\MonthlyPlanController;
+use App\Http\Controllers\MonthlyPlans\MonthlyPlanExportController;
+use App\Http\Controllers\MonthlyPlans\MonthlyPlanMyMonthController;
+use App\Http\Controllers\MonthlyPlans\MonthlyPlanReportController;
+use App\Http\Controllers\MonthlyPlans\MonthlyPlanReportExportController;
+use App\Http\Controllers\MonthlyPlans\MonthlyPlanReportTableController;
+use App\Http\Controllers\MonthlyPlans\MonthlyPlanReviewController;
+use App\Http\Controllers\MonthlyPlans\MonthlyPlanRollupController;
+use App\Http\Controllers\MonthlyPlans\MonthlyPlanTableController;
 use App\Http\Controllers\MyEmployeeProfileController;
 use App\Http\Controllers\Notifications\MessagingChannelController;
 use App\Http\Controllers\Notifications\NotificationController;
@@ -102,6 +114,7 @@ use App\Http\Controllers\Settings\LookupExportController;
 use App\Http\Controllers\Settings\LookupTableController;
 use App\Http\Controllers\Settings\SystemSettingsController;
 use App\Http\Controllers\Tasks\TaskAttachmentController;
+use App\Http\Controllers\Tasks\TaskCategoryController;
 use App\Http\Controllers\Tasks\TaskChecklistController;
 use App\Http\Controllers\Tasks\TaskCommentController;
 use App\Http\Controllers\Tasks\TaskController;
@@ -136,6 +149,7 @@ use App\Models\AttendanceRecord;
 use App\Models\EmployeeProfile;
 use App\Models\Meeting;
 use App\Models\MeetingNote;
+use App\Models\MonthlyPlan;
 use App\Models\OrganizationalUnit;
 use App\Models\PerformanceCycle;
 use App\Models\PerformanceDevelopmentPlan;
@@ -1288,8 +1302,17 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
     });
 
     // Task and deadline management.
+    Route::get('/settings/task-categories', fn () => redirect()->route('tasks.categories.index'))
+        ->middleware('can:tasks.manage_settings')->name('settings.task-categories');
+
     Route::prefix('tasks')->name('tasks.')->group(function (): void {
         Route::get('/priorities', fn (Request $request) => app(LookupController::class)->index($request, 'priorities'))->name('priorities');
+        Route::middleware('can:tasks.manage_settings')->prefix('categories')->name('categories.')->group(function (): void {
+            Route::get('/', [TaskCategoryController::class, 'index'])->name('index');
+            Route::post('/', [TaskCategoryController::class, 'store'])->name('store');
+            Route::put('/{category}', [TaskCategoryController::class, 'update'])->whereNumber('category')->name('update');
+            Route::delete('/{category}', [TaskCategoryController::class, 'destroy'])->whereNumber('category')->name('destroy');
+        });
         Route::get('/', [TaskController::class, 'index'])
             ->can('viewAny', Task::class)->name('index');
         Route::get('/data', TaskTableController::class)
@@ -1310,6 +1333,8 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
             ->whereNumber('task')->can('update', 'task')->name('update');
         Route::post('/{task}/status', [TaskController::class, 'changeStatus'])
             ->whereNumber('task')->can('changeStatus', 'task')->name('status');
+        Route::post('/{task}/estimate', [TaskController::class, 'estimate'])
+            ->whereNumber('task')->can('estimate', 'task')->name('estimate');
 
         Route::post('/{task}/checklist', [TaskChecklistController::class, 'store'])
             ->whereNumber('task')->can('update', 'task')->name('checklist.store');
@@ -1561,6 +1586,108 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
             Route::get('/{report}', [WeeklyPlanReportController::class, 'show'])->whereNumber('report')->name('show');
             Route::post('/{report}/submit', [WeeklyPlanReportController::class, 'submit'])->whereNumber('report')->name('submit');
             Route::post('/{report}/review', [WeeklyPlanReportController::class, 'review'])->whereNumber('report')->name('review');
+        });
+    });
+
+    // Monthly planning (no day-level slots).
+    Route::prefix('monthly-plans')->name('monthly-plans.')->group(function (): void {
+        Route::get('/commitment-statuses', fn (Request $request) => app(LookupController::class)->index($request, 'commitment_statuses'))->name('commitment-statuses');
+        Route::get('/', [MonthlyPlanController::class, 'index'])
+            ->can('viewAny', MonthlyPlan::class)->name('index');
+        Route::get('/data', MonthlyPlanTableController::class)
+            ->can('viewAny', MonthlyPlan::class)->name('data');
+        Route::get('/export', MonthlyPlanExportController::class)
+            ->can('viewAny', MonthlyPlan::class)->name('export');
+        Route::get('/export/download/{filename}', [MonthlyPlanExportController::class, 'download'])
+            ->can('viewAny', MonthlyPlan::class)->name('export.download');
+        Route::get('/review', MonthlyPlanReviewController::class)
+            ->can('viewAny', MonthlyPlan::class)->name('review');
+        Route::get('/my-month', MonthlyPlanMyMonthController::class)
+            ->can('viewAny', MonthlyPlan::class)->name('my-month');
+        Route::get('/rollup', MonthlyPlanRollupController::class)
+            ->can('viewAny', MonthlyPlan::class)->name('rollup');
+        Route::get('/create', [MonthlyPlanController::class, 'create'])
+            ->can('create', MonthlyPlan::class)->name('create');
+        Route::post('/', [MonthlyPlanController::class, 'store'])
+            ->can('create', MonthlyPlan::class)->name('store');
+        Route::get('/{monthlyPlan}', [MonthlyPlanController::class, 'show'])
+            ->whereNumber('monthlyPlan')->can('view', 'monthlyPlan')->name('show');
+        Route::get('/{monthlyPlan}/edit', [MonthlyPlanController::class, 'edit'])
+            ->whereNumber('monthlyPlan')->can('update', 'monthlyPlan')->name('edit');
+        Route::put('/{monthlyPlan}', [MonthlyPlanController::class, 'update'])
+            ->whereNumber('monthlyPlan')->can('update', 'monthlyPlan')->name('update');
+        Route::post('/{monthlyPlan}/submit', [MonthlyPlanController::class, 'submit'])
+            ->whereNumber('monthlyPlan')->name('submit');
+        Route::post('/{monthlyPlan}/approve', [MonthlyPlanController::class, 'approve'])
+            ->whereNumber('monthlyPlan')->name('approve');
+        Route::post('/{monthlyPlan}/return', [MonthlyPlanController::class, 'returnPlan'])
+            ->whereNumber('monthlyPlan')->name('return');
+        Route::post('/{monthlyPlan}/cancel', [MonthlyPlanController::class, 'cancel'])
+            ->whereNumber('monthlyPlan')->name('cancel');
+        Route::post('/{monthlyPlan}/close', [MonthlyPlanController::class, 'close'])
+            ->whereNumber('monthlyPlan')->name('close');
+
+        Route::post('/{monthlyPlan}/commitments', [MonthlyCommitmentController::class, 'store'])
+            ->whereNumber('monthlyPlan')->name('commitments.store');
+        Route::put('/{monthlyPlan}/commitments/{commitment}', [MonthlyCommitmentController::class, 'update'])
+            ->whereNumber('monthlyPlan')->whereNumber('commitment')->scopeBindings()
+            ->name('commitments.update');
+        Route::delete('/{monthlyPlan}/commitments/{commitment}', [MonthlyCommitmentController::class, 'destroy'])
+            ->whereNumber('monthlyPlan')->whereNumber('commitment')->scopeBindings()
+            ->name('commitments.destroy');
+        Route::post('/{monthlyPlan}/commitments/{commitment}/start', [MonthlyCommitmentController::class, 'start'])
+            ->whereNumber('monthlyPlan')->whereNumber('commitment')->scopeBindings()
+            ->name('commitments.start');
+        Route::post('/{monthlyPlan}/commitments/{commitment}/submit', [MonthlyCommitmentController::class, 'submit'])
+            ->whereNumber('monthlyPlan')->whereNumber('commitment')->scopeBindings()
+            ->name('commitments.submit');
+        Route::post('/{monthlyPlan}/commitments/{commitment}/approve', [MonthlyCommitmentController::class, 'approve'])
+            ->whereNumber('monthlyPlan')->whereNumber('commitment')->scopeBindings()
+            ->name('commitments.approve');
+        Route::post('/{monthlyPlan}/commitments/{commitment}/return', [MonthlyCommitmentController::class, 'returnCommitment'])
+            ->whereNumber('monthlyPlan')->whereNumber('commitment')->scopeBindings()
+            ->name('commitments.return');
+        Route::post('/{monthlyPlan}/commitments/{commitment}/miss', [MonthlyCommitmentController::class, 'miss'])
+            ->whereNumber('monthlyPlan')->whereNumber('commitment')->scopeBindings()
+            ->name('commitments.miss');
+        Route::post('/{monthlyPlan}/commitments/{commitment}/check-in', [MonthlyCommitmentController::class, 'checkIn'])
+            ->whereNumber('monthlyPlan')->whereNumber('commitment')->scopeBindings()
+            ->name('commitments.check-in');
+        Route::post('/{monthlyPlan}/commitments/{commitment}/actual', [MonthlyCommitmentController::class, 'actual'])
+            ->whereNumber('monthlyPlan')->whereNumber('commitment')->scopeBindings()
+            ->name('commitments.actual');
+        Route::post('/{monthlyPlan}/commitments/{commitment}/dependencies', [MonthlyCommitmentDependencyController::class, 'store'])
+            ->whereNumber('monthlyPlan')->whereNumber('commitment')->scopeBindings()
+            ->name('commitments.dependencies.store');
+        Route::delete('/{monthlyPlan}/commitments/{commitment}/dependencies/{dependency}', [MonthlyCommitmentDependencyController::class, 'destroy'])
+            ->whereNumber('monthlyPlan')->whereNumber('commitment')->whereNumber('dependency')->scopeBindings()
+            ->name('commitments.dependencies.destroy');
+
+        Route::post('/{monthlyPlan}/pull', [MonthlyPlanController::class, 'pull'])
+            ->whereNumber('monthlyPlan')->name('pull');
+        Route::post('/{monthlyPlan}/pull-tasks', [MonthlyPlanController::class, 'pullTasks'])
+            ->whereNumber('monthlyPlan')->name('pull-tasks');
+
+        Route::post('/{monthlyPlan}/commitments/{commitment}/evidence', [MonthlyCommitmentEvidenceController::class, 'store'])
+            ->whereNumber('monthlyPlan')->whereNumber('commitment')->scopeBindings()
+            ->name('evidence.store');
+        Route::get('/{monthlyPlan}/commitments/{commitment}/evidence/{evidence}/download', [MonthlyCommitmentEvidenceController::class, 'download'])
+            ->whereNumber('monthlyPlan')->whereNumber('commitment')->whereNumber('evidence')->scopeBindings()
+            ->name('evidence.download');
+        Route::delete('/{monthlyPlan}/commitments/{commitment}/evidence/{evidence}', [MonthlyCommitmentEvidenceController::class, 'destroy'])
+            ->whereNumber('monthlyPlan')->whereNumber('commitment')->whereNumber('evidence')->scopeBindings()
+            ->name('evidence.destroy');
+
+        Route::prefix('reports')->name('reports.')->group(function (): void {
+            Route::get('/', [MonthlyPlanReportController::class, 'index'])->name('index');
+            Route::get('/data', MonthlyPlanReportTableController::class)->name('data');
+            Route::get('/export', [MonthlyPlanReportExportController::class, 'export'])->name('export');
+            Route::get('/export/download/{filename}', [MonthlyPlanReportExportController::class, 'download'])->name('export.download');
+            Route::get('/create', [MonthlyPlanReportController::class, 'create'])->name('create');
+            Route::post('/', [MonthlyPlanReportController::class, 'store'])->name('store');
+            Route::get('/{report}', [MonthlyPlanReportController::class, 'show'])->whereNumber('report')->name('show');
+            Route::post('/{report}/submit', [MonthlyPlanReportController::class, 'submit'])->whereNumber('report')->name('submit');
+            Route::post('/{report}/review', [MonthlyPlanReportController::class, 'review'])->whereNumber('report')->name('review');
         });
     });
 

@@ -107,6 +107,7 @@ type ProjectShowProps = {
         };
     related_tickets: { id: number; ticket_number: string; title: string; status: string; status_label: string; type: string | null; kind: string | null }[];
     related_weekly_plans: { id: number; plan_number: string; title: string | null; period_start: string | null; period_end: string | null; status: string; status_label: string }[];
+    related_monthly_plans: { id: number; plan_number: string; title: string | null; period_start: string | null; period_end: string | null; status: string; status_label: string }[];
     related_meetings: { id: number; meeting_number: string; title: string; starts_at: string | null; status: string; status_label: string }[];
     participating_organizations: { id: number; organizational_unit_id: number; name: string | null; role: string }[];
     risks: ProjectRisk[];
@@ -840,8 +841,8 @@ export default function ProjectShow() {
                                 ))}
                             </select>
                         </Field>
-                        <Field label="Weight" htmlFor="milestone_weight" error={milestoneForm.errors.progress_weight} hint="Share of progress; 1 = normal.">
-                            <input id="milestone_weight" type="number" step="0.01" min="0.01" className={inputClass} value={milestoneForm.data.progress_weight} onChange={(event) => milestoneForm.setData('progress_weight', event.target.value)} />
+                        <Field label="Weight (1–100)" htmlFor="milestone_weight" error={milestoneForm.errors.progress_weight} hint="Share of progress (1–100); 1 = normal.">
+                            <input id="milestone_weight" type="number" step="1" min="1" max="100" className={inputClass} value={milestoneForm.data.progress_weight} onChange={(event) => milestoneForm.setData('progress_weight', event.target.value)} />
                         </Field>
                         <div className="sm:col-span-3">
                             <Field label="Description" htmlFor="milestone_description" error={milestoneForm.errors.description}>
@@ -953,8 +954,8 @@ export default function ProjectShow() {
                                 </select>
                             </Field>
                         </div>
-                        <Field label="Weight" htmlFor="deliverable_weight" error={deliverableForm.errors.progress_weight} hint="Share of progress; 1 = normal.">
-                            <input id="deliverable_weight" type="number" step="0.01" min="0.01" className={inputClass} value={deliverableForm.data.progress_weight} onChange={(event) => deliverableForm.setData('progress_weight', event.target.value)} />
+                        <Field label="Weight (1–100)" htmlFor="deliverable_weight" error={deliverableForm.errors.progress_weight} hint="Share of progress (1–100); 1 = normal.">
+                            <input id="deliverable_weight" type="number" step="1" min="1" max="100" className={inputClass} value={deliverableForm.data.progress_weight} onChange={(event) => deliverableForm.setData('progress_weight', event.target.value)} />
                         </Field>
                         <div className="sm:col-span-4">
                             <Field label="Description" htmlFor="deliverable_description" error={deliverableForm.errors.description}>

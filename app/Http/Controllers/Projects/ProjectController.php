@@ -6,6 +6,7 @@ use App\Authorization\AccessResolver;
 use App\Http\Controllers\Access\AccessController;
 use App\Http\Requests\Projects\ProjectRequest;
 use App\Models\Meeting;
+use App\Models\MonthlyPlan;
 use App\Models\OrganizationalUnit;
 use App\Models\Project;
 use App\Models\ProjectDeliverable;
@@ -389,6 +390,7 @@ class ProjectController extends AccessController
             ],
             'related_tickets' => $this->relatedTickets($actor, $project->id),
             'related_weekly_plans' => $this->relatedWeeklyPlans($actor, $project->id),
+            'related_monthly_plans' => $this->relatedMonthlyPlans($actor, $project->id),
             'related_meetings' => $this->relatedMeetings($actor, $project->id),
             'can' => [
                 'update' => $editable && Gate::allows('update', $project),
@@ -404,6 +406,7 @@ class ProjectController extends AccessController
                 'reviewEscalations' => $actor->can('projects.review_escalations'),
                 'createTicket' => $actor->can('tickets.create'),
                 'createWeeklyPlan' => $actor->can('weekly_plans.create'),
+                'createMonthlyPlan' => $actor->can('monthly_plans.create'),
                 'createMeeting' => $actor->can('meetings.create'),
             ],
         ]);
@@ -736,6 +739,34 @@ class ProjectController extends AccessController
             ->limit(5)
             ->get()
             ->map(fn (WeeklyPlan $p) => [
+                'id' => $p->id,
+                'plan_number' => $p->plan_number,
+                'title' => $p->title,
+                'period_start' => $p->period_start?->toDateString(),
+                'period_end' => $p->period_end?->toDateString(),
+                'status' => $p->status,
+                'status_label' => $labels[$p->status] ?? $p->status,
+            ])->all();
+    }
+
+    /**
+     * @return list<array{id: int, plan_number: string, title: ?string, period_start: ?string, period_end: ?string, status: string, status_label: string}>
+     */
+    private function relatedMonthlyPlans(User $actor, int $projectId): array
+    {
+        if (! $actor->can('monthly_plans.view')) {
+            return [];
+        }
+
+        $labels = $this->statuses->labels('monthly_plan');
+
+        return MonthlyPlan::query()
+            ->visibleTo($actor)
+            ->where('project_id', $projectId)
+            ->latest('period_start')
+            ->limit(5)
+            ->get()
+            ->map(fn (MonthlyPlan $p) => [
                 'id' => $p->id,
                 'plan_number' => $p->plan_number,
                 'title' => $p->title,

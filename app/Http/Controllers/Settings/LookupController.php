@@ -365,6 +365,7 @@ class LookupController extends Controller
             'title' => 'Operations · Tasks & Projects',
             'nav' => [
                 ['label' => 'All Tasks', 'href' => '/tasks', 'exact' => true],
+                ['label' => 'Categories & Weights', 'href' => '/tasks/categories'],
                 ['label' => 'Priorities', 'href' => '/tasks/priorities'],
             ],
             'breadcrumbs' => [

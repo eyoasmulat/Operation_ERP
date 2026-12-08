@@ -8,6 +8,8 @@ return [
     'ticket' => ['prefix' => 'TKT', 'padding' => 4, 'yearly' => true],
     'weekly_plan' => ['prefix' => 'WPL', 'padding' => 4, 'yearly' => true],
     'weekly_plan_report' => ['prefix' => 'WPR', 'padding' => 4, 'yearly' => true],
+    'monthly_plan' => ['prefix' => 'MPL', 'padding' => 4, 'yearly' => true],
+    'monthly_plan_report' => ['prefix' => 'MPR', 'padding' => 4, 'yearly' => true],
     'meeting' => ['prefix' => 'MTG', 'padding' => 4, 'yearly' => true],
 
     // CRM — paddings match the historical CRM number format (PREFIX-000001).

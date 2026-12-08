@@ -7,7 +7,7 @@ import YajraTable, { type YajraColumn } from '../../components/common/yajra-tabl
 import { Button } from '../../components/shadcn/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../../components/shadcn/dropdown-menu';
 import { useTab } from '../../hooks/use-tab';
-import { Badge, Card, Field, dangerButton, inputClass, linkButton, primaryButton } from '../../components/access/ui';
+import { Badge, Card, Field, dangerButton, inputClass, linkButton, primaryButton, selectClass } from '../../components/access/ui';
 import { humanize, priorityTone } from '../../lib/projects';
 import { taskStatusTone } from '../../lib/tasks';
 import { SearchableSelect } from '../../components/common/searchable-select';
@@ -34,8 +34,12 @@ type TaskShowProps = {
         description: string | null;
         project: { id: number; label: string } | null;
         parent_task: { id: number; label: string } | null;
-        subtasks: { id: number; task_number: string; title: string; status: string; status_label: string; due_date: string | null }[];
+        subtasks: { id: number; task_number: string; title: string; status: string; status_label: string; due_date: string | null; progress_weight?: number }[];
+        task_category_id?: number | null;
+        category_name?: string | null;
         progress_weight: number;
+        weight_source?: 'category' | 'manual' | 'default' | null;
+        leaf_weight_rollup?: { done: number; total: number; leaf_count: number; is_parent: boolean };
         has_subtasks: boolean;
         milestone: string | null;
         deliverable: string | null;
@@ -45,6 +49,7 @@ type TaskShowProps = {
         reviewer: string | null;
         collaborators: string[];
         estimated_hours: string | null;
+        actual_duration_hours?: string | null;
         expected_output: string | null;
         original_due_date: string | null;
         delay_days: number | null;
@@ -79,6 +84,16 @@ type TaskShowProps = {
     dependencies: { depends_on: DependencyRow[]; required_by: DependencyRow[] };
     dependency_options: { id: number; label: string }[];
     history: { id: number; from: string | null; to: string; reason: string | null; decision: string | null; by: string | null; at: string | null }[];
+    activity_timeline?: {
+        key: string;
+        kind: 'status' | 'reviewer' | 'estimate';
+        title: string;
+        badge: string | null;
+        badge_tone: 'green' | 'red' | 'indigo' | 'amber' | 'slate' | null;
+        details: string | null;
+        by: string | null;
+        at: string | null;
+    }[];
     delay_reason_status: string[];
     comments: { id: number; body: string; by: string | null; at: string | null }[];
     deadline_changes: {
@@ -94,7 +109,8 @@ type TaskShowProps = {
         at: string | null;
     }[];
     related_tickets: { id: number; ticket_number: string; title: string; status: string; status_label: string; type: string | null; kind: string | null }[];
-    can: { update: boolean; changeStatus: boolean; tick: boolean; comment: boolean; requestDeadline: boolean; decideDeadline: boolean; createTicket: boolean; addSubtask: boolean };
+    categories?: { id: number; name: string; weight: number; is_active: boolean }[];
+    can: { update: boolean; estimate?: boolean; changeStatus: boolean; tick: boolean; comment: boolean; requestDeadline: boolean; decideDeadline: boolean; createTicket: boolean; addSubtask: boolean };
 };
 
 function Detail({ label, children }: { label: string; children: ReactNode }) {
@@ -115,17 +131,49 @@ const ticketColumns: YajraColumn[] = [
 ];
 
 export default function TaskShow() {
-    const { task, progress, next_statuses, reason_required, delay_reason_status, checklist, attachments, attachment_rules, dependencies, dependency_options, history, comments, deadline_changes, can } = usePage<TaskShowProps>().props;
+    const { task, progress, next_statuses, reason_required, delay_reason_status, checklist, attachments, attachment_rules, dependencies, dependency_options, history, activity_timeline, comments, deadline_changes, categories = [], can } = usePage<TaskShowProps>().props;
+    const timelineEntries =
+        activity_timeline ??
+        history.map((entry) => ({
+            key: `status-${entry.id}`,
+            kind: 'status' as const,
+            title: entry.from === null ? `Created as ${entry.to}` : `${entry.from} → ${entry.to}`,
+            badge: entry.decision ? humanize(entry.decision) : null,
+            badge_tone: entry.decision === 'approved' ? ('green' as const) : entry.decision === 'returned' || entry.decision === 'rejected' ? ('red' as const) : entry.decision ? ('indigo' as const) : null,
+            details: entry.reason,
+            by: entry.by,
+            at: entry.at,
+        }));
     const base = `/tasks/${task.id}`;
     const [tab, setTab] = useTab(['overview', 'work', 'deadlines', 'files', 'discussion', 'tickets', 'activity']);
 
     const statusForm = useForm({ status: '', reason: '' });
+    const estimateForm = useForm({
+        task_category_id: task.task_category_id ? String(task.task_category_id) : '',
+        progress_weight: task.weight_source ? String(task.progress_weight) : '',
+        estimated_hours: task.estimated_hours ?? '',
+    });
     const checklistForm = useForm({ title: '' });
     const attachmentForm = useForm<{ title: string; file: File | null }>({ title: '', file: null });
     const dependencyForm = useForm({ depends_on_task_id: '' });
     const commentForm = useForm({ body: '' });
     const deadlineForm = useForm({ to_date: '', reason: '' });
     const [justUpdatedStatus, setJustUpdatedStatus] = useState<string | null>(null);
+
+    function submitEstimate(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        estimateForm.post(`${base}/estimate`, { preserveScroll: true });
+    }
+
+    function handleShowCategoryChange(nextId: string) {
+        estimateForm.setData('task_category_id', nextId);
+        if (nextId !== '') {
+            const cat = categories.find((c) => String(c.id) === nextId);
+            if (cat) {
+                estimateForm.setData('progress_weight', String(cat.weight));
+            }
+        }
+    }
 
     function changeStatus(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
@@ -216,7 +264,7 @@ export default function TaskShow() {
                     { key: 'files', label: 'Files', count: attachments.length },
                     { key: 'discussion', label: 'Discussion', count: comments.length },
                     { key: 'tickets', label: 'Tickets' },
-                    { key: 'activity', label: 'Activity' },
+                    { key: 'activity', label: 'Activity', count: timelineEntries.length },
                 ]}
                 activeTab={tab}
                 onTabChange={setTab}
@@ -245,7 +293,37 @@ export default function TaskShow() {
                             <Detail label="Assignee">{task.assignee}</Detail>
                             <Detail label="Reviewer / approver">{task.reviewer}</Detail>
                             <Detail label="Collaborators">{task.collaborators.join(', ')}</Detail>
+                            <Detail label="Category">{task.category_name}</Detail>
+                            <Detail label="Progress weight">
+                                {task.has_subtasks ? (
+                                    <span>
+                                        {task.leaf_weight_rollup?.done ?? 0} / {task.leaf_weight_rollup?.total ?? 0}{' '}
+                                        <span className="text-xs text-slate-500">
+                                            (rolled up from {task.leaf_weight_rollup?.leaf_count ?? 0} leaf subtask
+                                            {(task.leaf_weight_rollup?.leaf_count ?? 0) === 1 ? '' : 's'})
+                                        </span>
+                                    </span>
+                                ) : (
+                                    <span className="inline-flex flex-wrap items-center gap-1.5">
+                                        <span className="font-semibold tabular-nums">{task.progress_weight} / 100</span>
+                                        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
+                                            {task.weight_source === 'category'
+                                                ? 'Category snapshot'
+                                                : task.weight_source === 'manual'
+                                                  ? 'Manual'
+                                                  : task.weight_source === 'default'
+                                                    ? 'Default (unestimated)'
+                                                    : 'Default (not sized yet)'}
+                                        </span>
+                                    </span>
+                                )}
+                            </Detail>
                             <Detail label="Estimated effort">{task.estimated_hours === null ? null : `${task.estimated_hours} h`}</Detail>
+                            <Detail label="Actual active duration">
+                                {task.actual_duration_hours === null || task.actual_duration_hours === undefined
+                                    ? null
+                                    : `${task.actual_duration_hours} h`}
+                            </Detail>
                             <Detail label="Unit">{task.unit}</Detail>
                             <Detail label="Start date">{task.start_date}</Detail>
                             <Detail label="Current deadline">{task.due_date}</Detail>
@@ -267,6 +345,87 @@ export default function TaskShow() {
                             </div>
                         </dl>
                     </Card>
+                    {can.estimate && (
+                        <Card
+                            title="Reviewer sizing"
+                            description={
+                                task.has_subtasks
+                                    ? 'This parent task derives its progress weight automatically from its leaf subtasks. You may still record optional planned effort.'
+                                    : 'Set a task category (which freezes its weight snapshot) or enter a manual weight (1–100) and optional planned hours.'
+                            }
+                        >
+                            <form onSubmit={submitEstimate} className="space-y-4">
+                                {task.has_subtasks ? (
+                                    <div className="grid gap-4 sm:grid-cols-2 sm:items-end">
+                                        <div className="rounded-xl border border-blue-200 bg-blue-50/70 px-4 py-3 text-xs text-blue-900">
+                                            <strong>Subtask rollup:</strong> {task.leaf_weight_rollup?.done ?? 0} / {task.leaf_weight_rollup?.total ?? 0}{' '}
+                                            completed across {task.leaf_weight_rollup?.leaf_count ?? 0} leaf subtask(s).
+                                        </div>
+                                        <Field label="Estimated effort in hours (optional)" htmlFor="show_estimated_hours" error={estimateForm.errors.estimated_hours}>
+                                            <input
+                                                id="show_estimated_hours"
+                                                type="number"
+                                                min="0"
+                                                step="0.5"
+                                                placeholder="e.g. 8"
+                                                className={inputClass}
+                                                value={estimateForm.data.estimated_hours}
+                                                onChange={(e) => estimateForm.setData('estimated_hours', e.target.value)}
+                                            />
+                                        </Field>
+                                    </div>
+                                ) : (
+                                    <div className="grid gap-4 sm:grid-cols-3">
+                                        <Field label="Task category (optional)" htmlFor="show_task_category_id" error={estimateForm.errors.task_category_id}>
+                                            <select
+                                                id="show_task_category_id"
+                                                className={selectClass}
+                                                value={estimateForm.data.task_category_id}
+                                                onChange={(e) => handleShowCategoryChange(e.target.value)}
+                                            >
+                                                <option value="">— Custom / no category —</option>
+                                                {categories.map((c) => (
+                                                    <option key={c.id} value={String(c.id)}>
+                                                        {c.name} (weight {c.weight})
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        </Field>
+                                        <Field label="Progress weight (1–100)" htmlFor="show_progress_weight" error={estimateForm.errors.progress_weight}>
+                                            <input
+                                                id="show_progress_weight"
+                                                type="number"
+                                                min="1"
+                                                max="100"
+                                                step="1"
+                                                placeholder="1 (default)"
+                                                className={inputClass}
+                                                value={estimateForm.data.progress_weight}
+                                                onChange={(e) => estimateForm.setData('progress_weight', e.target.value)}
+                                            />
+                                        </Field>
+                                        <Field label="Estimated effort in hours (optional)" htmlFor="show_estimated_hours" error={estimateForm.errors.estimated_hours}>
+                                            <input
+                                                id="show_estimated_hours"
+                                                type="number"
+                                                min="0"
+                                                step="0.5"
+                                                placeholder="e.g. 8"
+                                                className={inputClass}
+                                                value={estimateForm.data.estimated_hours}
+                                                onChange={(e) => estimateForm.setData('estimated_hours', e.target.value)}
+                                            />
+                                        </Field>
+                                    </div>
+                                )}
+                                <div className="flex justify-end">
+                                    <button type="submit" disabled={estimateForm.processing} className={primaryButton}>
+                                        {estimateForm.processing ? 'Saving…' : 'Save sizing'}
+                                    </button>
+                                </div>
+                            </form>
+                        </Card>
+                    )}
                     {(task.is_recurring || task.recurring_parent) && (
                         <Card title="Recurrence schedule" description={task.is_recurring ? "This task generates recurring occurrences automatically." : "This task is an instance spawned by a recurring parent."}>
                             {task.is_recurring && (
@@ -773,24 +932,20 @@ export default function TaskShow() {
 
             {tab === 'activity' && (
                 <>
-                    <Card title="Status history">
-                        <ul className="space-y-2 text-sm">
-                            {history.length === 0 && <li className="text-slate-500">No history.</li>}
-                            {history.map((entry) => (
-                                <li key={entry.id}>
-                                    <span className="font-medium text-slate-900">{entry.from === null ? `Created as ${entry.to}` : `${entry.from} → ${entry.to}`}</span>
-                                    {entry.decision && (
-                                        <>
-                                            {' '}
-                                            <Badge tone={entry.decision === 'approved' ? 'green' : entry.decision === 'returned' ? 'red' : 'indigo'}>{humanize(entry.decision)}</Badge>
-                                        </>
-                                    )}
-                                    <span className="text-slate-500">
-                                        {' '}
-                                        · {entry.at ?? ''}
-                                        {entry.by ? ` · ${entry.by}` : ''}
-                                    </span>
-                                    {entry.reason && <span className="block text-slate-600">{entry.reason}</span>}
+                    <Card title="Task & review history" description="Status transitions, reviewer assignments, notifications, and task sizing changes.">
+                        <ul className="divide-y divide-slate-100 text-sm">
+                            {timelineEntries.length === 0 && <li className="py-2 text-slate-500">No history.</li>}
+                            {timelineEntries.map((entry) => (
+                                <li key={entry.key} className="py-2.5 first:pt-0 last:pb-0">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <span className="font-medium text-slate-900">{entry.title}</span>
+                                        {entry.badge && <Badge tone={entry.badge_tone ?? 'slate'}>{entry.badge}</Badge>}
+                                        <span className="text-xs text-slate-500">
+                                            {entry.at ?? ''}
+                                            {entry.by ? ` · ${entry.by}` : ''}
+                                        </span>
+                                    </div>
+                                    {entry.details && <p className="mt-1 text-slate-600">{entry.details}</p>}
                                 </li>
                             ))}
                         </ul>

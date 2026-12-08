@@ -1340,6 +1340,11 @@ const hr: NavItem[] = [
                 { href: '/tasks', label: 'All Tasks', show: true, exact: true },
                 { href: '/timesheets', label: 'Timesheets', show: true },
                 {
+                    href: '/tasks/categories',
+                    label: 'Categories & Weights',
+                    show: can('tasks.manage_settings'),
+                },
+                {
                     href: '/tasks/priorities',
                     label: 'Priorities',
                     show: can('tasks.manage_settings'),
@@ -1434,6 +1439,41 @@ const hr: NavItem[] = [
                     href: '/weekly-plans/commitment-statuses',
                     label: 'Commitment statuses',
                     show: can('weekly_plans.manage_settings'),
+                },
+            ],
+        },
+        {
+            href: '/monthly-plans',
+            label: 'Monthly Planning',
+            icon: CalendarRange,
+            show: can('monthly_plans.view'),
+            match: (p) => p.startsWith('/monthly-plans'),
+            children: [
+                {
+                    href: '/monthly-plans',
+                    label: 'All plans',
+                    show: true,
+                    exact: true,
+                },
+                {
+                    href: '/monthly-plans/my-month',
+                    label: 'My month',
+                    show: true,
+                },
+                {
+                    href: '/monthly-plans/review',
+                    label: 'Awaiting review',
+                    show: true,
+                },
+                {
+                    href: '/monthly-plans/rollup',
+                    label: 'Month rollup',
+                    show: true,
+                },
+                {
+                    href: '/monthly-plans/reports',
+                    label: 'Reports',
+                    show: true,
                 },
             ],
         },

@@ -22,7 +22,7 @@ class TaskReviewAndDeadlineTest extends TestCase
 {
     use InteractsWithAccessControl, RefreshDatabase;
 
-    private const ALL = ['projects.view', 'tasks.view', 'tasks.create', 'tasks.update', 'tasks.assign', 'tasks.change_status'];
+    private const ALL = ['projects.view', 'tasks.view', 'tasks.create', 'tasks.update', 'tasks.assign', 'tasks.assign_reviewer', 'tasks.estimate', 'tasks.change_status'];
 
     private OrganizationalUnit $unit;
 
@@ -65,7 +65,7 @@ class TaskReviewAndDeadlineTest extends TestCase
     public function test_creating_a_task_stores_the_original_deadline_and_the_new_fields(): void
     {
         $admin = $this->admin();
-        $reviewer = User::factory()->create();
+        $reviewer = $this->userWithPermissions(['tasks.estimate'], DataScope::All);
         $helper = User::factory()->create();
 
         $this->actingAs($admin)->post('/tasks', $this->payload([

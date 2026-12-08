@@ -35,6 +35,16 @@ class TaskPolicy
         return $this->access->allows($actor, 'tasks.assign', $task);
     }
 
+    public function assignReviewer(User $actor, Task $task): bool
+    {
+        return $this->access->canAssignReviewer($actor, $task);
+    }
+
+    public function estimate(User $actor, Task $task): bool
+    {
+        return $this->access->canEstimate($actor, $task);
+    }
+
     public function changeStatus(User $actor, Task $task): bool
     {
         return $this->access->allows($actor, 'tasks.change_status', $task);

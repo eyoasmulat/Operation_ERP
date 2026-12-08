@@ -604,6 +604,11 @@ final class WeeklyProjectReport extends Report
         return $this->queries($ctx)->tasks()
             ->whereIn('tasks.project_id', $ids)
             ->where('tasks.status', '<>', 'cancelled')
+            ->whereNotExists(function ($sub): void {
+                $sub->selectRaw('1')
+                    ->from('tasks as child_tasks')
+                    ->whereColumn('child_tasks.parent_task_id', 'tasks.id');
+            })
             ->selectRaw(
                 'tasks.project_id as project_id, count(*) as total, '
                 ."sum(case when tasks.status = 'completed' then 1 else 0 end) as done, "
