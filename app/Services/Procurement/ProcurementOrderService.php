@@ -2,11 +2,15 @@
 
 namespace App\Services\Procurement;
 
+use App\Enums\ItemCondition;
+use App\Enums\ItemStatus;
 use App\Enums\Procurement\PurchaseOrderStatus;
 use App\Enums\Procurement\RequisitionStatus;
 use App\Models\FinanceBill;
 use App\Models\FinanceTaxRate;
 use App\Models\FinanceVendor;
+use App\Models\InventoryItem;
+use App\Models\InventorySerial;
 use App\Models\ProcurementOrder;
 use App\Models\ProcurementOrderItem;
 use App\Models\ProcurementReceipt;
@@ -16,7 +20,10 @@ use App\Models\User;
 use App\Services\Audit\AuditTrail;
 use App\Services\Finance\FinanceBillService;
 use App\Services\IdSequenceService;
+use App\Services\Inventory\StockMovementService;
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -27,6 +34,7 @@ final class ProcurementOrderService
         private readonly AuditTrail $audit,
         private readonly FinanceBillService $bills,
         private readonly ProcurementNotificationService $notifications,
+        private readonly StockMovementService $stockMovements,
     ) {}
 
     /**
@@ -217,91 +225,236 @@ final class ProcurementOrderService
      */
     public function recordReceipt(ProcurementOrder $order, array $data, User $actor): ProcurementReceipt
     {
-        return DB::transaction(function () use ($order, $data, $actor): ProcurementReceipt {
-            $locked = ProcurementOrder::query()->lockForUpdate()->with('items')->findOrFail($order->id);
+        try {
+            return DB::transaction(function () use ($order, $data, $actor): ProcurementReceipt {
+                $locked = ProcurementOrder::query()->lockForUpdate()->with('items')->findOrFail($order->id);
 
-            if (! $locked->isReceivable()) {
+                if (! $locked->isReceivable()) {
+                    throw ValidationException::withMessages([
+                        'order' => 'Receipts can only be recorded against issued or partially received purchase orders.',
+                    ]);
+                }
+
+                $orderItemsById = $locked->items->keyBy('id');
+                $receivedLines = [];
+
+                foreach ($data['items'] as $index => $row) {
+                    $itemId = (int) $row['purchase_order_item_id'];
+                    $qty = round((float) ($row['quantity_received'] ?? 0), 2);
+                    $delivered = round((float) ($row['quantity_delivered'] ?? $qty), 2);
+                    $rejected = round((float) ($row['quantity_rejected'] ?? 0), 2);
+
+                    if ($qty <= 0 && $delivered <= 0) {
+                        continue;
+                    }
+
+                    /** @var ProcurementOrderItem|null $orderItem */
+                    $orderItem = $orderItemsById->get($itemId);
+                    if ($orderItem === null) {
+                        throw ValidationException::withMessages([
+                            "items.{$index}.purchase_order_item_id" => 'Selected line item does not belong to this purchase order.',
+                        ]);
+                    }
+
+                    $remaining = $orderItem->remainingQuantity();
+                    if ($qty > round($remaining + 0.005, 2)) {
+                        throw ValidationException::withMessages([
+                            "items.{$index}.quantity_received" => "Received quantity ({$qty}) exceeds remaining open quantity ({$remaining}) for \"{$orderItem->description}\".",
+                        ]);
+                    }
+                    if (abs($delivered - $qty - $rejected) > 0.0001) {
+                        throw ValidationException::withMessages([
+                            "items.{$index}.quantity_received" => 'Delivered quantity must equal accepted plus rejected quantity.',
+                        ]);
+                    }
+
+                    $receivedLines[] = [
+                        'order_item' => $orderItem,
+                        'quantity_received' => $qty,
+                        'quantity_delivered' => $delivered,
+                        'quantity_rejected' => $rejected,
+                        'serial_units' => $row['serial_units'] ?? [],
+                        'condition_notes' => isset($row['condition_notes']) ? trim((string) $row['condition_notes']) ?: null : null,
+                    ];
+                }
+
+                if ($receivedLines === []) {
+                    throw ValidationException::withMessages([
+                        'items' => 'Enter a received quantity greater than zero for at least one line item.',
+                    ]);
+                }
+
+                $receipt = ProcurementReceipt::query()->create([
+                    'receipt_number' => $this->ids->next('procurement_receipt'),
+                    'purchase_order_id' => $locked->id,
+                    'received_date' => $data['received_date'],
+                    'received_by_user_id' => $actor->getKey(),
+                    'delivery_note_reference' => isset($data['delivery_note_reference']) ? trim((string) $data['delivery_note_reference']) ?: null : null,
+                    'notes' => isset($data['notes']) ? trim((string) $data['notes']) ?: null : null,
+                ]);
+
+                foreach ($receivedLines as $line) {
+                    /** @var ProcurementOrderItem $orderItem */
+                    $orderItem = $line['order_item'];
+                    $qty = $line['quantity_received'];
+
+                    $receiptItem = ProcurementReceiptItem::query()->create([
+                        'receipt_id' => $receipt->id,
+                        'purchase_order_item_id' => $orderItem->id,
+                        'quantity_received' => $qty,
+                        'quantity_delivered' => $line['quantity_delivered'],
+                        'quantity_rejected' => $line['quantity_rejected'],
+                        'condition_notes' => $line['condition_notes'],
+                    ]);
+
+                    $inventoryItem = $orderItem->inventoryItem;
+                    if ($inventoryItem !== null) {
+                        if ($inventoryItem->tracking_mode === 'serial_number') {
+                            if (count($line['serial_units']) !== (int) $qty) {
+                                throw ValidationException::withMessages([
+                                    'items' => "Enter identification details for all {$qty} accepted units of {$inventoryItem->code}.",
+                                ]);
+                            }
+
+                            foreach ($line['serial_units'] as $serialIndex => $serial) {
+                                $assetTag = $this->nextAssetTag($inventoryItem);
+                                $serialNumber = trim((string) ($serial['serial_number'] ?? ''));
+                                InventorySerial::query()->create([
+                                    'item_id' => $inventoryItem->id,
+                                    'warehouse_id' => $inventoryItem->warehouse_id,
+                                    'receipt_id' => $receipt->id,
+                                    'receipt_item_id' => $receiptItem->id,
+                                    'asset_tag' => $assetTag,
+                                    'serial_number' => $serialNumber !== '' ? $serialNumber : null,
+                                    'condition' => $serial['condition'],
+                                    'status' => ItemStatus::Received,
+                                    'notes' => $serial['notes'] ?? null,
+                                ]);
+                            }
+                        }
+
+                    }
+
+                    $orderItem->update([
+                        'quantity_received' => round((float) $orderItem->quantity_received + $qty, 2),
+                    ]);
+                }
+
+                $refreshedItems = $locked->items()->get();
+                $allReceived = $refreshedItems->every(fn (ProcurementOrderItem $i): bool => $i->remainingQuantity() <= 0.0);
+
+                $locked->update([
+                    'status' => $allReceived
+                        ? PurchaseOrderStatus::Received->value
+                        : PurchaseOrderStatus::PartiallyReceived->value,
+                ]);
+
+                return $receipt->fresh(['items.orderItem', 'receiver']);
+            });
+        } catch (UniqueConstraintViolationException) {
+            throw ValidationException::withMessages([
+                'items' => 'An Asset Tag is already registered, or this manufacturer Serial Number is already registered for the selected inventory item. Check the identification details and try again.',
+            ]);
+        }
+    }
+
+    public function stockInReceipt(
+        ProcurementReceipt $receipt,
+        User $actor,
+        ?CarbonInterface $movedAt = null,
+        ?string $notes = null,
+    ): ProcurementReceipt {
+        return DB::transaction(function () use ($receipt, $actor, $movedAt, $notes): ProcurementReceipt {
+            $locked = ProcurementReceipt::query()
+                ->with(['items.orderItem.inventoryItem', 'items.serials'])
+                ->lockForUpdate()
+                ->findOrFail($receipt->getKey());
+
+            if ($locked->stocked_in_at !== null) {
                 throw ValidationException::withMessages([
-                    'order' => 'Receipts can only be recorded against issued or partially received purchase orders.',
+                    'grn_id' => "Goods Receipt {$locked->receipt_number} has already been stocked in.",
                 ]);
             }
 
-            $orderItemsById = $locked->items->keyBy('id');
-            $receivedLines = [];
-
-            foreach ($data['items'] as $index => $row) {
-                $itemId = (int) $row['purchase_order_item_id'];
-                $qty = round((float) ($row['quantity_received'] ?? 0), 2);
-
-                if ($qty <= 0) {
+            $stockByItem = [];
+            foreach ($locked->items as $receiptItem) {
+                $inventoryItem = $receiptItem->orderItem?->inventoryItem;
+                $quantity = (float) $receiptItem->quantity_received;
+                if ($inventoryItem === null || $quantity <= 0) {
                     continue;
                 }
 
-                /** @var ProcurementOrderItem|null $orderItem */
-                $orderItem = $orderItemsById->get($itemId);
-                if ($orderItem === null) {
-                    throw ValidationException::withMessages([
-                        "items.{$index}.purchase_order_item_id" => 'Selected line item does not belong to this purchase order.',
-                    ]);
+                $serials = $receiptItem->serials;
+                if ($inventoryItem->tracking_mode === 'serial_number') {
+                    if (floor($quantity) !== $quantity || $serials->count() !== (int) $quantity
+                        || $serials->contains(fn (InventorySerial $serial): bool => $serial->status !== ItemStatus::Received)) {
+                        throw ValidationException::withMessages([
+                            'grn_id' => "The serialized units for {$inventoryItem->code} are incomplete or have already been stocked in.",
+                        ]);
+                    }
                 }
 
-                $remaining = $orderItem->remainingQuantity();
-                if ($qty > round($remaining + 0.005, 2)) {
-                    throw ValidationException::withMessages([
-                        "items.{$index}.quantity_received" => "Received quantity ({$qty}) exceeds remaining open quantity ({$remaining}) for \"{$orderItem->description}\".",
-                    ]);
-                }
-
-                $receivedLines[] = [
-                    'order_item' => $orderItem,
-                    'quantity_received' => $qty,
-                    'condition_notes' => isset($row['condition_notes']) ? trim((string) $row['condition_notes']) ?: null : null,
+                $stockByItem[$inventoryItem->id] ??= [
+                    'item' => $inventoryItem,
+                    'quantity' => 0.0,
+                    'line_count' => 0,
+                    'serials' => [],
                 ];
+                $stockByItem[$inventoryItem->id]['quantity'] += $quantity;
+                $stockByItem[$inventoryItem->id]['line_count']++;
+                $stockByItem[$inventoryItem->id]['serials'] = array_merge(
+                    $stockByItem[$inventoryItem->id]['serials'],
+                    $serials->all(),
+                );
             }
 
-            if ($receivedLines === []) {
+            if ($stockByItem === []) {
                 throw ValidationException::withMessages([
-                    'items' => 'Enter a received quantity greater than zero for at least one line item.',
+                    'grn_id' => 'This GRN has no accepted inventory quantities to stock in.',
                 ]);
             }
 
-            $receipt = ProcurementReceipt::query()->create([
-                'receipt_number' => $this->ids->next('procurement_receipt'),
-                'purchase_order_id' => $locked->id,
-                'received_date' => $data['received_date'],
-                'received_by_user_id' => $actor->getKey(),
-                'delivery_note_reference' => isset($data['delivery_note_reference']) ? trim((string) $data['delivery_note_reference']) ?: null : null,
-                'notes' => isset($data['notes']) ? trim((string) $data['notes']) ?: null : null,
-            ]);
+            foreach ($stockByItem as $stock) {
+                $this->stockMovements->stockIn(
+                    $stock['item'],
+                    $stock['quantity'],
+                    $actor,
+                    $locked->receipt_number,
+                    trim(implode(' ', array_filter([
+                        "Accepted quantity aggregated from {$stock['line_count']} GRN line(s).",
+                        $notes,
+                    ]))),
+                    $movedAt,
+                    reason: 'Goods Receipt',
+                );
 
-            foreach ($receivedLines as $line) {
-                /** @var ProcurementOrderItem $orderItem */
-                $orderItem = $line['order_item'];
-                $qty = $line['quantity_received'];
-
-                ProcurementReceiptItem::query()->create([
-                    'receipt_id' => $receipt->id,
-                    'purchase_order_item_id' => $orderItem->id,
-                    'quantity_received' => $qty,
-                    'condition_notes' => $line['condition_notes'],
-                ]);
-
-                $orderItem->update([
-                    'quantity_received' => round((float) $orderItem->quantity_received + $qty, 2),
-                ]);
+                foreach ($stock['serials'] as $serial) {
+                    $serial->status = match ($serial->condition) {
+                        ItemCondition::Damaged => ItemStatus::Damaged,
+                        ItemCondition::Poor => ItemStatus::UnderMaintenance,
+                        default => ItemStatus::Available,
+                    };
+                    $serial->save();
+                }
             }
 
-            $refreshedItems = $locked->items()->get();
-            $allReceived = $refreshedItems->every(fn (ProcurementOrderItem $i): bool => $i->remainingQuantity() <= 0.0);
+            $locked->stocked_in_at = now();
+            $locked->stocked_in_by_user_id = $actor->getKey();
+            $locked->save();
 
-            $locked->update([
-                'status' => $allReceived
-                    ? PurchaseOrderStatus::Received->value
-                    : PurchaseOrderStatus::PartiallyReceived->value,
-            ]);
-
-            return $receipt->fresh(['items.orderItem', 'receiver']);
+            return $locked->fresh(['items.orderItem', 'items.serials', 'stockInUser']);
         });
+    }
+
+    private function nextAssetTag(InventoryItem $item): string
+    {
+        $namePrefix = strtoupper(preg_replace('/[^A-Z0-9]/i', '', $item->name) ?? '');
+        $namePrefix = str_pad(substr($namePrefix, 0, 3) ?: 'ITM', 3, 'X');
+
+        return $this->ids->nextWithDefinition(
+            "inventory_asset_tag_{$namePrefix}",
+            ['prefix' => "AIT-{$namePrefix}", 'padding' => 6, 'yearly' => false],
+        );
     }
 
     public function cancel(ProcurementOrder $order, string $reason, User $actor): ProcurementOrder

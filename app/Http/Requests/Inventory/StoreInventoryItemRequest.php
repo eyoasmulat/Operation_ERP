@@ -2,7 +2,6 @@
 
 namespace App\Http\Requests\Inventory;
 
-use App\Models\InventoryCategory;
 use App\Models\InventoryItem;
 use App\Models\InventoryUnit;
 use Illuminate\Foundation\Http\FormRequest;
@@ -46,6 +45,7 @@ class StoreInventoryItemRequest extends FormRequest
             ],
             'unit' => ['required', 'string', Rule::in($units)],
             'quantity' => ['required', 'numeric', 'gte:0'],
+            'tracking_mode' => ['required', Rule::in(['quantity', 'serial_number'])],
             'reorder_level' => ['nullable', 'numeric', 'gte:0'],
             'max_stock_level' => ['nullable', 'numeric', 'gte:0'],
             'expiry_date' => ['nullable', 'date'],
@@ -61,22 +61,20 @@ class StoreInventoryItemRequest extends FormRequest
     {
         return [
             function (Validator $validator): void {
-                if ($validator->errors()->hasAny(['category_id', 'quantity'])) {
+                if ($validator->errors()->hasAny(['quantity', 'tracking_mode'])) {
                     return;
                 }
 
-                $category = InventoryCategory::query()->find($this->integer('category_id'));
-
-                if (! $category?->track_individually) {
+                if ($this->input('tracking_mode') !== 'serial_number') {
                     return;
                 }
 
                 $quantity = filter_var($this->input('quantity'), FILTER_VALIDATE_INT);
 
-                if ($quantity === false || $quantity < 1) {
+                if ($quantity === false || $quantity < 0) {
                     $validator->errors()->add(
                         'quantity',
-                        'Individually managed categories require a whole-number quantity of at least 1.'
+                        'Serial tracked items require a whole-number expected quantity of zero or more.'
                     );
                 }
             },

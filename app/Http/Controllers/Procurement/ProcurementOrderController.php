@@ -225,9 +225,10 @@ class ProcurementOrderController extends Controller
             'creator:id,name',
             'items.taxRate:id,code,name,rate',
             'items.account:id,code,name',
-            'items.inventoryItem:id,code,name,unit',
+            'items.inventoryItem:id,code,name,unit,tracking_mode',
             'receipts.receiver:id,name',
             'receipts.items.orderItem:id,description,unit_of_measure',
+            'receipts.items.serials:id,receipt_item_id,asset_tag,serial_number,condition',
         ]);
 
         $user = $request->user();
@@ -289,6 +290,7 @@ class ProcurementOrderController extends Controller
                     'inventory_item_id' => $item->inventory_item_id,
                     'inventory_item_code' => $item->inventoryItem?->code,
                     'inventory_item_name' => $item->inventoryItem?->name,
+                    'tracking_mode' => $item->inventoryItem?->tracking_mode ?? 'quantity',
                     'description' => $item->description,
                     'quantity_ordered' => (float) $item->quantity_ordered,
                     'quantity_received' => (float) $item->quantity_received,
@@ -315,7 +317,14 @@ class ProcurementOrderController extends Controller
                         'description' => $ri->orderItem?->description ?? '—',
                         'unit_of_measure' => $ri->orderItem?->unit_of_measure,
                         'quantity_received' => (float) $ri->quantity_received,
+                        'quantity_delivered' => (float) $ri->quantity_delivered,
+                        'quantity_rejected' => (float) $ri->quantity_rejected,
                         'condition_notes' => $ri->condition_notes,
+                        'serial_units' => $ri->serials->map(fn ($serial): array => [
+                            'asset_tag' => $serial->asset_tag,
+                            'serial_number' => $serial->serial_number,
+                            'condition' => $serial->condition->value,
+                        ])->all(),
                     ])->all(),
                 ])->all(),
             ],

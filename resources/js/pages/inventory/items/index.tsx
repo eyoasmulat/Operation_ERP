@@ -20,7 +20,7 @@ import { Textarea } from '@/components/shadcn/textarea';
 import { InventoryRequestError, inventoryFetch } from '@/lib/inventory-request';
 
 type Stat  = { label: string; value: number | string };
-type Category  = { id: number; name: string; code: string; track_individually: boolean };
+type Category  = { id: number; name: string; code: string };
 type Warehouse = { id: number; code: string; name: string };
 
 type Movement = {

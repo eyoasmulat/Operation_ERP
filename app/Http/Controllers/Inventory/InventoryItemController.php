@@ -78,7 +78,7 @@ class InventoryItemController extends Controller
         $canArchive = $request->user()?->can('inventory.items_archive') ?? false;
 
         $query = InventoryItem::query()
-            ->with(['category:id,name,code,track_individually', 'materialType:id,name', 'warehouse:id,code,name'])
+            ->with(['category:id,name,code', 'materialType:id,name', 'warehouse:id,code,name'])
             ->select('inventory_items.*');
 
         if ($request->filled('category_id')) {
@@ -158,7 +158,7 @@ class InventoryItemController extends Controller
         Gate::authorize('view', $item);
 
         $item->load([
-            'category:id,name,code,track_individually',
+            'category:id,name,code',
             'warehouse:id,code,name',
             'movements' => fn ($query) => $query->with('performer:id,name')->latest('moved_at')->limit(20),
         ]);
@@ -193,59 +193,36 @@ class InventoryItemController extends Controller
             ? $request->file('document')->getClientOriginalName()
             : null;
 
-        $actor = $request->user();
-
-        $items = DB::transaction(function () use ($validated, $imagePath, $documentPath, $documentName, $actor): array {
+        $item = DB::transaction(function () use ($validated, $imagePath, $documentPath, $documentName): InventoryItem {
             $category = InventoryCategory::query()
                 ->whereKey($validated['category_id'])
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            $recordCount = $category->track_individually ? (int) $validated['quantity'] : 1;
-            $openingQty = $category->track_individually ? 1.0 : (float) $validated['quantity'];
-            $created = [];
-
-            for ($index = 0; $index < $recordCount; $index++) {
-                $item = InventoryItem::create([
-                    'name' => $validated['name'],
-                    'category_id' => $category->id,
-                    'material_type_id' => $validated['material_type_id'] ?? null,
-                    'warehouse_id' => $validated['warehouse_id'],
-                    'unit' => $validated['unit'],
-                    'quantity' => 0,
-                    'reserved_quantity' => 0,
-                    'reorder_level' => $validated['reorder_level'] ?? 0,
-                    'max_stock_level' => $validated['max_stock_level'] ?? null,
-                    'expiry_date' => $validated['expiry_date'] ?? null,
-                    'brand' => $validated['brand'] ?? null,
-                    'description' => $validated['description'] ?? null,
-                    'condition' => null,
-                    'item_status' => ItemStatus::Available,
-                    'image_path' => $imagePath,
-                    'document_path' => $documentPath,
-                    'document_name' => $documentPath ? $documentName : null,
-                ]);
-
-                if ($openingQty > 0) {
-                    $this->stockMovementService->stockIn(
-                        $item,
-                        $openingQty,
-                        $actor,
-                        $item->code,
-                        'Opening Balance',
-                    );
-                }
-
-                $created[] = $item->fresh();
-            }
-
-            return $created;
+            return InventoryItem::create([
+                'name' => $validated['name'],
+                'category_id' => $category->id,
+                'material_type_id' => $validated['material_type_id'] ?? null,
+                'warehouse_id' => $validated['warehouse_id'],
+                'unit' => $validated['unit'],
+                'tracking_mode' => $validated['tracking_mode'],
+                'expected_quantity' => $validated['quantity'],
+                'quantity' => 0,
+                'reserved_quantity' => 0,
+                'reorder_level' => $validated['reorder_level'] ?? 0,
+                'max_stock_level' => $validated['max_stock_level'] ?? null,
+                'expiry_date' => $validated['expiry_date'] ?? null,
+                'brand' => $validated['brand'] ?? null,
+                'description' => $validated['description'] ?? null,
+                'condition' => null,
+                'item_status' => ItemStatus::Available,
+                'image_path' => $imagePath,
+                'document_path' => $documentPath,
+                'document_name' => $documentPath ? $documentName : null,
+            ]);
         });
 
-        $codes = array_map(fn (InventoryItem $item): string => $item->code, $items);
-        $message = count($items) === 1
-            ? "Item [{$items[0]->code}] created successfully."
-            : count($items).' individual items created for ['.$items[0]->name.'].';
+        $message = "Item [{$item->code}] created successfully. Stock will increase when a receipt is posted.";
 
         if ($request->header('X-Inertia')) {
             return redirect()->route('inventory.items.index')->with('success', $message);
@@ -253,13 +230,13 @@ class InventoryItemController extends Controller
 
         return response()->json([
             'message' => $message,
-            'item' => $this->serializeItem($items[0]->load(['category', 'warehouse'])),
-            'items' => array_map(fn (InventoryItem $item): array => [
+            'item' => $this->serializeItem($item->load(['category', 'warehouse'])),
+            'items' => [[
                 'id' => $item->id,
                 'code' => $item->code,
                 'quantity' => $item->quantity,
-            ], $items),
-            'codes' => $codes,
+            ]],
+            'codes' => [$item->code],
         ], HttpResponse::HTTP_CREATED);
     }
 
@@ -422,7 +399,7 @@ class InventoryItemController extends Controller
             ['label' => 'Low / out', 'value' => $totalItems - $inStock],
             [
                 'label' => 'Individual items',
-                'value' => InventoryItem::whereHas('category', fn (Builder $q): Builder => $q->where('track_individually', true))->count(),
+                'value' => InventoryItem::where('tracking_mode', 'serial_number')->count(),
             ],
         ];
     }
@@ -432,7 +409,7 @@ class InventoryItemController extends Controller
     {
         $query = InventoryItem::query()
             ->with([
-                'category:id,name,code,track_individually',
+                'category:id,name,code',
                 'warehouse:id,code,name',
             ]);
 
@@ -492,11 +469,12 @@ class InventoryItemController extends Controller
             'category_id' => $item->category_id,
             'category_name' => $item->category?->name ?? '-',
             'category_code' => $item->category?->code ?? '',
-            'track_individually' => (bool) $item->category?->track_individually,
             'warehouse_id' => $item->warehouse_id,
             'warehouse_name' => $item->warehouse?->name ?? '-',
             'warehouse_code' => $item->warehouse?->code ?? '',
             'unit' => $item->unit,
+            'tracking_mode' => $item->tracking_mode,
+            'expected_quantity' => $item->expected_quantity,
             'quantity' => $item->quantity,
             'reserved_quantity' => $item->reserved_quantity,
             'available_quantity' => $item->availableQuantity(),
@@ -523,7 +501,7 @@ class InventoryItemController extends Controller
         return InventoryCategory::query()
             ->where('is_active', true)
             ->orderBy('name')
-            ->get(['id', 'name', 'code', 'track_individually'])
+            ->get(['id', 'name', 'code'])
             ->all();
     }
 

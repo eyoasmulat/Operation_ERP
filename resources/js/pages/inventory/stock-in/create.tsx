@@ -17,14 +17,16 @@ type GrnOption = {
     inventory_item_id: number | null;
     quantity: number;
     description: string;
-};
-
-type PoOption = {
-    id: number;
-    po_number: string;
-    label: string;
-    inventory_item_id: number | null;
-    quantity: number;
+    items: Array<{
+        inventory_item_id: number;
+        item_code: string;
+        item_name: string;
+        tracking_mode: string;
+        description: string;
+        accepted_quantity: number;
+        unit: string;
+        asset_tags: Array<{ asset_tag: string; serial_number: string | null }>;
+    }>;
 };
 
 type PageProps = {
@@ -32,17 +34,15 @@ type PageProps = {
     warehouses: WarehouseOption[];
     reasons: string[];
     grn_options: GrnOption[];
-    po_options: PoOption[];
 };
 
 export default function InventoryStockInCreate() {
-    const { items, warehouses, reasons, grn_options = [], po_options = [] } = usePage<PageProps>().props;
+    const { items, warehouses, reasons, grn_options = [] } = usePage<PageProps>().props;
     const today = new Date().toISOString().slice(0, 10);
 
     const [selectedGrn, setSelectedGrn] = useState('');
-    const [selectedPo, setSelectedPo] = useState('');
-
     const form = useForm({
+        grn_id: '',
         item_id: '',
         warehouse_id: warehouses[0] ? String(warehouses[0].id) : '',
         quantity: '1',
@@ -53,37 +53,23 @@ export default function InventoryStockInCreate() {
     });
 
     const selectedItem = items.find((i) => String(i.id) === form.data.item_id) ?? null;
+    const selectedGrnOption = grn_options.find((grn) => String(grn.id) === selectedGrn) ?? null;
 
     function handleSelectGrn(grnId: string) {
         setSelectedGrn(grnId);
         const grn = grn_options.find((g) => String(g.id) === grnId);
         if (!grn) {
+            form.setData('grn_id', '');
             return;
         }
-        setSelectedPo('');
         form.setData((prev) => ({
             ...prev,
+            grn_id: grnId,
             reason: reasons.includes('PO Receipt (GRN)') ? 'PO Receipt (GRN)' : prev.reason,
             reference: grn.receipt_number,
-            quantity: grn.quantity > 0 ? String(grn.quantity) : prev.quantity,
-            item_id: grn.inventory_item_id ? String(grn.inventory_item_id) : prev.item_id,
+            item_id: '',
+            quantity: String(grn.quantity),
             notes: `${grn.po_number} · ${grn.vendor_name}${grn.description ? ` — ${grn.description}` : ''}`,
-        }));
-    }
-
-    function handleSelectPo(poId: string) {
-        setSelectedPo(poId);
-        const po = po_options.find((p) => String(p.id) === poId);
-        if (!po) {
-            return;
-        }
-        setSelectedGrn('');
-        form.setData((prev) => ({
-            ...prev,
-            reason: reasons.includes('PO Receipt (GRN)') ? 'PO Receipt (GRN)' : prev.reason,
-            reference: po.po_number,
-            quantity: po.quantity > 0 ? String(po.quantity) : prev.quantity,
-            item_id: po.inventory_item_id ? String(po.inventory_item_id) : prev.item_id,
         }));
     }
 
@@ -109,42 +95,51 @@ export default function InventoryStockInCreate() {
                 { label: 'New Stock In' },
             ]}
             title="Post Stock In"
-            description="Receive stock into a warehouse from an existing GRN/PO or non-PO source (Opening Balance, Return, Donation)."
+            description="Confirm accepted quantities from a Goods Receipt Note, or record stock from an approved non-GRN source."
             onSubmit={handleSubmit}
             errors={form.errors}
             cancelHref="/inventory/stock-in"
-            submitLabel={form.processing ? 'Posting…' : 'Post Stock In'}
+            submitLabel={form.processing ? 'Posting…' : selectedGrnOption ? 'Confirm GRN Stock In' : 'Post Stock In'}
             processing={form.processing}
         >
-            {(grn_options.length > 0 || po_options.length > 0) && (
+            {grn_options.length > 0 && (
                 <FormSection
-                    title="Optional Procurement Reference (GRN / PO)"
-                    description="Link this stock receipt to an existing Goods Receipt Note or Purchase Order without changing GRN records."
+                    title="Goods Receipt Note"
+                    description="Select a received GRN to review its accepted items before confirming Stock In."
                 >
-                    <div className="grid gap-4 sm:grid-cols-2">
-                        <FormField label="Posted GRN">
-                            <SearchableSelect
-                                options={grn_options.map((g) => ({ value: String(g.id), label: g.label }))}
-                                value={selectedGrn}
-                                onChange={handleSelectGrn}
-                                placeholder="Select posted GRN (optional)"
-                                clearable
-                            />
-                        </FormField>
-
-                        <FormField label="Purchase Order (PO)">
-                            <SearchableSelect
-                                options={po_options.map((p) => ({ value: String(p.id), label: p.label }))}
-                                value={selectedPo}
-                                onChange={handleSelectPo}
-                                placeholder="Select Purchase Order (optional)"
-                                clearable
-                            />
-                        </FormField>
-                    </div>
+                    <FormField label="GRN Number" error={form.errors.grn_id}>
+                        <SearchableSelect
+                            options={grn_options.map((grn) => ({ value: String(grn.id), label: grn.label }))}
+                            value={selectedGrn}
+                            onChange={handleSelectGrn}
+                            placeholder="Search by GRN number..."
+                            clearable
+                        />
+                    </FormField>
+                    {selectedGrnOption && (
+                        <div className="mt-3 overflow-x-auto rounded-lg border border-border">
+                            <table className="w-full min-w-[640px] text-sm">
+                                <thead><tr className="bg-muted/50 text-left text-xs text-muted-foreground"><th className="p-2.5">Item / Code</th><th className="p-2.5">Accepted</th><th className="p-2.5">Asset Tags</th></tr></thead>
+                                <tbody>{selectedGrnOption.items.map((receivedItem, index) => <tr key={`${receivedItem.inventory_item_id}-${index}`} className="border-t border-border align-top">
+                                    <td className="p-2.5"><span className="font-semibold">{receivedItem.item_name}</span><div className="font-mono text-xs text-muted-foreground">{receivedItem.item_code}</div></td>
+                                    <td className="p-2.5 font-mono">{receivedItem.accepted_quantity} {receivedItem.unit}</td>
+                                    <td className="p-2.5">{receivedItem.asset_tags.length > 0 ? <div className="flex flex-wrap gap-1">{receivedItem.asset_tags.map((unit) => <span key={unit.asset_tag} className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs" title={unit.serial_number ?? 'Manufacturer serial unavailable'}>{unit.asset_tag}</span>)}</div> : <span className="text-xs text-muted-foreground">Quantity tracked</span>}</td>
+                                </tr>)}</tbody>
+                            </table>
+                        </div>
+                    )}
                 </FormSection>
             )}
 
+            {selectedGrnOption ? (
+                <FormSection title="Confirm Stock In" description="This posts one aggregate Stock IN movement per catalog item, referenced by the selected GRN number.">
+                    <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Confirming this action increases on-hand stock for {selectedGrnOption.receipt_number}. This GRN cannot be posted twice.</p>
+                    <div className="grid gap-4 sm:grid-cols-2">
+                        <FormField label="Stock In Date" error={form.errors.moved_at}><Input type="date" value={form.data.moved_at} onChange={(e) => form.setData('moved_at', e.target.value)} /></FormField>
+                        <FormField label="Notes" error={form.errors.notes}><Textarea rows={2} value={form.data.notes} onChange={(e) => form.setData('notes', e.target.value)} /></FormField>
+                    </div>
+                </FormSection>
+            ) : (
             <FormSection title="Stock In Details" description="Select an item from the central Item Catalog and target warehouse.">
                 <div className="grid gap-4 sm:grid-cols-2">
                     <FormField label="Inventory Item" required error={form.errors.item_id}>
@@ -226,6 +221,7 @@ export default function InventoryStockInCreate() {
                     </FormField>
                 </div>
             </FormSection>
+            )}
         </FormPage>
     );
 }

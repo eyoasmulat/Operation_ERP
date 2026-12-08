@@ -15,7 +15,6 @@ use Illuminate\Database\Eloquent\SoftDeletes;
     'request_no',
     'requester_id',
     'department_id',
-    'warehouse_id',
     'required_date',
     'purpose',
     'status',
@@ -44,11 +43,6 @@ class InventoryMaterialRequest extends Model
     public function requester(): BelongsTo
     {
         return $this->belongsTo(User::class, 'requester_id');
-    }
-
-    public function warehouse(): BelongsTo
-    {
-        return $this->belongsTo(InventoryWarehouse::class, 'warehouse_id');
     }
 
     public function department(): BelongsTo

@@ -19,6 +19,7 @@ use RuntimeException;
 #[Fillable([
     'movement_no',
     'item_id',
+    'serial_id',
     'warehouse_id',
     'type',
     'reason',
@@ -67,6 +68,11 @@ class InventoryStockMovement extends Model
     public function warehouse(): BelongsTo
     {
         return $this->belongsTo(InventoryWarehouse::class, 'warehouse_id');
+    }
+
+    public function serial(): BelongsTo
+    {
+        return $this->belongsTo(InventorySerial::class, 'serial_id');
     }
 
     public function performer(): BelongsTo

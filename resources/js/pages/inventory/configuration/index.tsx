@@ -33,14 +33,12 @@ type CategoryRow = {
     id: number;
     code: string;
     name: string;
-    track_individually: boolean;
     items_count: number;
 };
 
 type CategoryFormState = {
     name: string;
     code: string;
-    track_individually: boolean;
     description: string;
     is_active: boolean;
 };
@@ -64,16 +62,13 @@ type PageProps = {
 const thCls = 'px-3 py-2 text-left text-[11px] font-bold tracking-[0.06em] text-muted-foreground uppercase bg-muted/50 border-b border-border';
 const tdCls = 'px-3 py-2.5 text-sm border-b border-border last:border-0';
 
-const emptyCategoryForm: CategoryFormState = { name: '', code: '', track_individually: false, description: '', is_active: true };
+const emptyCategoryForm: CategoryFormState = { name: '', code: '', description: '', is_active: true };
 const emptyMaterialTypeForm: MaterialTypeFormState = { name: '', description: '', is_active: true };
-
-const selectClass = 'flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm focus:outline-none focus:ring-1 focus:ring-ring';
 
 // ─── Category Columns ─────────────────────────────────────────────────────────
 const categoryColumns: YajraColumn[] = [
     { data: 'code_badge', title: 'Code', orderable: false, searchable: false },
     { data: 'name', title: 'Category' },
-    { data: 'handling', title: 'Item Handling', orderable: false, searchable: false },
     { data: 'items_count', title: 'Items', className: 'text-right', orderable: false, searchable: false },
     { data: 'status_badge', title: 'Status', orderable: false, searchable: false },
     { data: 'actions', title: 'Actions', orderable: false, searchable: false, className: 'text-right w-28' },
@@ -165,7 +160,6 @@ export default function InventoryConfigurationIndex() {
                 setCategoryForm({
                     name: cat.name,
                     code: cat.code,
-                    track_individually: Boolean(cat.track_individually),
                     description: cat.description ?? '',
                     is_active: Boolean(cat.is_active ?? true),
                 });
@@ -200,7 +194,6 @@ export default function InventoryConfigurationIndex() {
                 {
                     name: categoryForm.name,
                     code: categoryForm.code.toUpperCase(),
-                    track_individually: categoryForm.track_individually,
                     description: categoryForm.description || null,
                     is_active: categoryForm.is_active,
                 },
@@ -552,19 +545,6 @@ export default function InventoryConfigurationIndex() {
                                 className="font-mono uppercase"
                             />
                             {categoryErrors.code && <p className="mt-1 text-xs text-destructive">{categoryErrors.code}</p>}
-                        </div>
-                        <div className="sm:col-span-2">
-                            <Label htmlFor="cat-handling">Item Handling <span className="text-destructive">*</span></Label>
-                            <select
-                                id="cat-handling"
-                                className={selectClass}
-                                value={categoryForm.track_individually ? 'individual' : 'quantity'}
-                                onChange={(e) => setCategoryForm({ ...categoryForm, track_individually: e.target.value === 'individual' })}
-                            >
-                                <option value="individual">Individually managed (one record per physical unit)</option>
-                                <option value="quantity">Quantity-based (one record with quantity)</option>
-                            </select>
-                            <p className="mt-1 text-[10px] text-muted-foreground">The Category controls tracking — no Tracking Mode field on the item form.</p>
                         </div>
                         <div className="sm:col-span-2">
                             <Label htmlFor="cat-desc">Description</Label>

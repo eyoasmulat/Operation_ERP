@@ -33,6 +33,7 @@ type OrderItem = {
     inventory_item_id: number | null;
     inventory_item_code: string | null;
     inventory_item_name: string | null;
+    tracking_mode: string;
     description: string;
     quantity_ordered: number;
     quantity_received: number;
@@ -61,6 +62,7 @@ type ReceiptRecord = {
         unit_of_measure: string | null;
         quantity_received: number;
         condition_notes: string | null;
+        serial_units: Array<{ asset_tag: string; serial_number: string | null; condition: string }>;
     }[];
 };
 
@@ -153,6 +155,11 @@ export default function ProcurementOrderShow() {
             remaining: number;
             unit: string;
             quantity_received: string;
+            quantity_delivered: string;
+            quantity_rejected: string;
+            tracking_mode: string;
+            inventory_item_code: string;
+            serial_units: Array<{ serial_number: string; condition: string; notes: string }>;
             condition_notes: string;
         }[];
     }>({
@@ -167,6 +174,13 @@ export default function ProcurementOrderShow() {
                 remaining: i.remaining_quantity,
                 unit: i.unit_of_measure ?? '',
                 quantity_received: String(i.remaining_quantity),
+                quantity_delivered: String(i.remaining_quantity),
+                quantity_rejected: '0',
+                tracking_mode: i.tracking_mode,
+                inventory_item_code: i.inventory_item_code ?? '',
+                serial_units: i.tracking_mode === 'serial_number'
+                    ? Array.from({ length: Math.floor(i.remaining_quantity) }, () => ({ serial_number: '', condition: '', notes: '' }))
+                    : [],
                 condition_notes: '',
             })),
     });
@@ -186,6 +200,13 @@ export default function ProcurementOrderShow() {
                     remaining: i.remaining_quantity,
                     unit: i.unit_of_measure ?? '',
                     quantity_received: String(i.remaining_quantity),
+                    quantity_delivered: String(i.remaining_quantity),
+                    quantity_rejected: '0',
+                    tracking_mode: i.tracking_mode,
+                    inventory_item_code: i.inventory_item_code ?? '',
+                    serial_units: i.tracking_mode === 'serial_number'
+                        ? Array.from({ length: Math.floor(i.remaining_quantity) }, () => ({ serial_number: '', condition: '', notes: '' }))
+                        : [],
                     condition_notes: '',
                 })),
         });
@@ -479,7 +500,7 @@ export default function ProcurementOrderShow() {
                                                     </div>
                                                     <ul className="mt-2 space-y-1 border-t border-border pt-2 text-xs">
                                                         {grn.items.map((ri) => (
-                                                            <li key={ri.id} className="flex justify-between">
+                                                            <li key={ri.id} className="flex flex-wrap justify-between gap-2">
                                                                 <span>
                                                                     {ri.description}
                                                                     {ri.condition_notes ? (
@@ -491,6 +512,11 @@ export default function ProcurementOrderShow() {
                                                                 <span className="font-mono font-semibold text-emerald-700">
                                                                     +{ri.quantity_received} {ri.unit_of_measure ?? ''}
                                                                 </span>
+                                                                {ri.serial_units.length > 0 && <div className="w-full overflow-x-auto">
+                                                                    <table className="w-full text-[11px]"><thead><tr className="text-left text-muted-foreground"><th className="p-1.5">Asset Tag</th><th className="p-1.5">Serial Number</th><th className="p-1.5">Condition</th></tr></thead><tbody>
+                                                                        {ri.serial_units.map((unit) => <tr key={unit.asset_tag}><td className="p-1.5 font-mono">{unit.asset_tag}</td><td className="p-1.5 font-mono">{unit.serial_number ?? '—'}</td><td className="p-1.5">{unit.condition}</td></tr>)}
+                                                                    </tbody></table>
+                                                                </div>}
                                                             </li>
                                                         ))}
                                                     </ul>
@@ -715,30 +741,40 @@ export default function ProcurementOrderShow() {
                                             <div className="sm:col-span-5">
                                                 <p className="text-sm font-medium">{row.description}</p>
                                                 <p className="font-mono text-[11px] text-muted-foreground">
-                                                    Open: {row.remaining} {row.unit}
+                                                    {row.inventory_item_code ? `${row.inventory_item_code} · ` : ''}Open: {row.remaining} {row.unit}
                                                 </p>
                                             </div>
-                                            <div className="sm:col-span-3">
+                                            <div className="sm:col-span-2">
+                                                <Input type="number" min="0" step={row.tracking_mode === 'serial_number' ? '1' : '0.01'} value={row.quantity_delivered} onChange={(e) => receiveForm.setData('items', receiveForm.data.items.map((item, i) => i === idx ? { ...item, quantity_delivered: e.target.value } : item))} placeholder="Delivered" aria-label="Delivered quantity" />
+                                            </div>
+                                            <div className="sm:col-span-2">
                                                 <Input
                                                     type="number"
-                                                    step="0.01"
+                                                    step={row.tracking_mode === 'serial_number' ? '1' : '0.01'}
                                                     min="0"
                                                     max={row.remaining}
                                                     value={row.quantity_received}
-                                                    onChange={(e) =>
-                                                        receiveForm.setData(
-                                                            'items',
-                                                            receiveForm.data.items.map((item, i) =>
-                                                                i === idx ? { ...item, quantity_received: e.target.value } : item,
-                                                            ),
-                                                        )
-                                                    }
+                                                    placeholder="Accepted"
+                                                    aria-label="Accepted quantity"
+                                                    onChange={(e) => {
+                                                        const count = Math.max(0, Math.floor(Number(e.target.value) || 0));
+                                                        receiveForm.setData('items', receiveForm.data.items.map((item, i) => i === idx ? {
+                                                            ...item,
+                                                            quantity_received: e.target.value,
+                                                            serial_units: item.tracking_mode === 'serial_number'
+                                                                ? Array.from({ length: count }, (_, unitIndex) => item.serial_units[unitIndex] ?? { serial_number: '', condition: '', notes: '' })
+                                                                : [],
+                                                        } : item));
+                                                    }}
                                                 />
                                                 {errRec[`items.${idx}.quantity_received`] && (
                                                     <p className="mt-1 text-[11px] text-destructive">
                                                         {errRec[`items.${idx}.quantity_received`]}
                                                     </p>
                                                 )}
+                                            </div>
+                                            <div className="sm:col-span-2">
+                                                <Input type="number" min="0" step={row.tracking_mode === 'serial_number' ? '1' : '0.01'} value={row.quantity_rejected} onChange={(e) => receiveForm.setData('items', receiveForm.data.items.map((item, i) => i === idx ? { ...item, quantity_rejected: e.target.value } : item))} placeholder="Rejected" aria-label="Rejected quantity" />
                                             </div>
                                             <div className="sm:col-span-4">
                                                 <Input
@@ -754,6 +790,26 @@ export default function ProcurementOrderShow() {
                                                     placeholder="Condition notes (optional)"
                                                 />
                                             </div>
+                                            {row.tracking_mode === 'serial_number' && Number(row.quantity_received) > 0 && (
+                                                <div className="col-span-full overflow-x-auto rounded-md border border-border p-3">
+                                                    <p className="mb-2 text-xs font-semibold">Individual item identification · {row.inventory_item_code} · {row.quantity_received} accepted</p>
+                                                    <table className="w-full min-w-[760px] text-xs">
+                                                        <thead><tr className="text-left text-muted-foreground"><th className="p-2">No.</th><th className="p-2">Asset Tag</th><th className="p-2">Manufacturer Serial Number (optional)</th><th className="p-2">Condition</th><th className="p-2">Notes</th></tr></thead>
+                                                        <tbody>{row.serial_units.map((unit, unitIndex) => <tr key={unitIndex}>
+                                                            <td className="p-1">{unitIndex + 1}</td>
+                                                            <td className="p-1"><Input readOnly disabled aria-label="System generated Asset Tag" value="Generated when posted" /></td>
+                                                            <td className="p-1">
+                                                                <Input aria-label="Manufacturer Serial Number (optional)" value={unit.serial_number} onChange={(e) => receiveForm.setData('items', receiveForm.data.items.map((item, i) => i === idx ? { ...item, serial_units: item.serial_units.map((current, j) => j === unitIndex ? { ...current, serial_number: e.target.value } : current) } : item))} placeholder="Enter if available" />
+                                                                {errRec[`items.${idx}.serial_units.${unitIndex}.serial_number`] && <p className="mt-1 text-[11px] text-destructive">{errRec[`items.${idx}.serial_units.${unitIndex}.serial_number`]}</p>}
+                                                            </td>
+                                                            <td className="p-1"><select required aria-label="Condition" className="h-9 w-full rounded-md border border-input bg-background px-2" value={unit.condition} onChange={(e) => receiveForm.setData('items', receiveForm.data.items.map((item, i) => i === idx ? { ...item, serial_units: item.serial_units.map((current, j) => j === unitIndex ? { ...current, condition: e.target.value } : current) } : item))}><option value="">Select condition</option><option value="new">New</option><option value="good">Good</option><option value="fair">Fair</option><option value="poor">Poor</option><option value="damaged">Damaged</option></select>
+                                                                {errRec[`items.${idx}.serial_units.${unitIndex}.condition`] && <p className="mt-1 text-[11px] text-destructive">{errRec[`items.${idx}.serial_units.${unitIndex}.condition`]}</p>}
+                                                            </td>
+                                                            <td className="p-1"><Input value={unit.notes} onChange={(e) => receiveForm.setData('items', receiveForm.data.items.map((item, i) => i === idx ? { ...item, serial_units: item.serial_units.map((current, j) => j === unitIndex ? { ...current, notes: e.target.value } : current) } : item))} placeholder="Optional" /></td>
+                                                        </tr>)}</tbody>
+                                                    </table>
+                                                </div>
+                                            )}
                                         </div>
                                     );
                                 })}

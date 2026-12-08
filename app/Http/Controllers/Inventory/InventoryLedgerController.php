@@ -2,16 +2,18 @@
 
 namespace App\Http\Controllers\Inventory;
 
+use App\Enums\ItemStatus;
 use App\Enums\MovementType;
 use App\Http\Controllers\Controller;
 use App\Models\InventoryCategory;
 use App\Models\InventoryItem;
+use App\Models\InventorySerial;
 use App\Models\InventoryStockMovement;
 use App\Models\InventoryWarehouse;
-use App\Models\ProcurementOrder;
 use App\Models\ProcurementReceipt;
 use App\Services\Inventory\Exceptions\InsufficientStockException;
 use App\Services\Inventory\StockMovementService;
+use App\Services\Procurement\ProcurementOrderService;
 use App\Support\DataTableHtml;
 use App\Support\InventoryCatalog;
 use Carbon\Carbon;
@@ -22,6 +24,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\Response as HttpResponse;
@@ -31,6 +34,7 @@ class InventoryLedgerController extends Controller
 {
     public function __construct(
         private readonly StockMovementService $stockMovementService,
+        private readonly ProcurementOrderService $procurementOrders,
     ) {}
 
     public function stockInIndex(Request $request): Response
@@ -81,13 +85,36 @@ class InventoryLedgerController extends Controller
             'warehouses' => $this->warehouseOptions(),
             'reasons' => $this->reasonOptions('in', ['Opening Balance', 'Return from Department', 'Donation', 'PO Receipt (GRN)', 'Positive Adjustment']),
             'grn_options' => $this->postedGrnOptions(),
-            'po_options' => $this->openOrReceivedPoOptions(),
         ]);
     }
 
     public function stockInStore(Request $request): JsonResponse|RedirectResponse
     {
         Gate::authorize('inventory.items_edit');
+
+        if ($request->filled('grn_id')) {
+            $validated = $request->validate([
+                'grn_id' => ['required', 'integer', 'exists:procurement_receipts,id'],
+                'moved_at' => ['nullable', 'date'],
+                'notes' => ['nullable', 'string', 'max:1000'],
+            ]);
+            $actor = $request->user();
+            abort_unless($actor !== null, HttpResponse::HTTP_FORBIDDEN);
+
+            $receipt = $this->procurementOrders->stockInReceipt(
+                ProcurementReceipt::query()->findOrFail((int) $validated['grn_id']),
+                $actor,
+                isset($validated['moved_at']) ? Carbon::parse($validated['moved_at']) : null,
+                isset($validated['notes']) ? trim($validated['notes']) : null,
+            );
+            $message = "Stock In confirmed for GRN {$receipt->receipt_number}.";
+
+            if ($request->wantsJson() && ! $request->header('X-Inertia')) {
+                return response()->json(['message' => $message, 'receipt' => $receipt], HttpResponse::HTTP_CREATED);
+            }
+
+            return redirect()->route('inventory.stock-in.index')->with('success', $message);
+        }
 
         $validated = $request->validate([
             'item_id' => ['required', 'integer', 'exists:inventory_items,id'],
@@ -99,7 +126,18 @@ class InventoryLedgerController extends Controller
             'notes' => ['nullable', 'string', 'max:1000'],
         ]);
 
+        if ($validated['reason'] === 'PO Receipt (GRN)') {
+            throw ValidationException::withMessages([
+                'grn_id' => 'Select the Goods Receipt Note to confirm its Stock In.',
+            ]);
+        }
+
         $source = InventoryItem::query()->findOrFail((int) $validated['item_id']);
+        if ($source->tracking_mode === 'serial_number') {
+            throw ValidationException::withMessages([
+                'item_id' => 'Serial tracked stock must be confirmed through its Goods Receipt Note.',
+            ]);
+        }
         $target = InventoryCatalog::resolveForWarehouse($source, (int) $validated['warehouse_id']);
 
         $movedAt = ! empty($validated['moved_at']) ? Carbon::parse($validated['moved_at']) : now();
@@ -170,8 +208,27 @@ class InventoryLedgerController extends Controller
     {
         Gate::authorize('inventory.items_edit');
 
+        $serialsByItem = InventorySerial::query()
+            ->where('status', ItemStatus::Available)
+            ->orderBy('asset_tag')
+            ->get(['id', 'item_id', 'asset_tag', 'serial_number'])
+            ->groupBy('item_id');
+        $items = collect(InventoryCatalog::options())
+            ->map(function (array $item) use ($serialsByItem): array {
+                $item['serial_units'] = $serialsByItem->get($item['id'], collect())
+                    ->map(fn (InventorySerial $serial): array => [
+                        'id' => $serial->id,
+                        'asset_tag' => $serial->asset_tag,
+                        'serial_number' => $serial->serial_number,
+                    ])
+                    ->all();
+
+                return $item;
+            })
+            ->all();
+
         return Inertia::render('inventory/stock-out/create', [
-            'items' => InventoryCatalog::options(),
+            'items' => $items,
             'warehouses' => $this->warehouseOptions(),
             'reasons' => $this->reasonOptions('out', ['Issue to Department', 'Damage / Write-off', 'Return to Supplier', 'Negative Adjustment']),
         ]);
@@ -184,7 +241,8 @@ class InventoryLedgerController extends Controller
         $validated = $request->validate([
             'item_id' => ['required', 'integer', 'exists:inventory_items,id'],
             'warehouse_id' => ['required', 'integer', 'exists:inventory_warehouses,id'],
-            'quantity' => ['required', 'numeric', 'gt:0'],
+            'serial_id' => ['nullable', 'integer', 'exists:inventory_serials,id'],
+            'quantity' => ['nullable', 'numeric', 'gt:0'],
             'reason' => ['required', 'string', 'max:120'],
             'reference' => ['required', 'string', 'max:150'],
             'moved_at' => ['nullable', 'date'],
@@ -212,6 +270,61 @@ class InventoryLedgerController extends Controller
         $isDisposal = str_contains(strtolower($validated['reason']), 'damage')
             || str_contains(strtolower($validated['reason']), 'write-off')
             || str_contains(strtolower($validated['reason']), 'dispos');
+
+        if ($target->isIndividuallyTracked()) {
+            if (empty($validated['serial_id'])) {
+                return $this->validationRedirectOrJson($request, 'serial_id', 'Select the Asset Tag number for the unit being stocked out.');
+            }
+
+            if (isset($validated['quantity']) && (float) $validated['quantity'] !== 1.0) {
+                return $this->validationRedirectOrJson($request, 'quantity', 'Stock out one serialized unit per Asset Tag.');
+            }
+
+            $reason = (string) $validated['reason'];
+            $normalizedReason = strtolower($reason);
+            $finalStatus = str_contains($normalizedReason, 'supplier')
+                ? ItemStatus::Retired
+                : (str_contains($normalizedReason, 'damage')
+                    ? ItemStatus::Damaged
+                    : (str_contains($normalizedReason, 'write-off') || str_contains($normalizedReason, 'dispos')
+                        ? ItemStatus::Disposed
+                        : ItemStatus::Assigned));
+
+            try {
+                $movement = $this->stockMovementService->stockOutSerial(
+                    $target,
+                    (int) $validated['serial_id'],
+                    $isDisposal,
+                    $finalStatus,
+                    $request->user(),
+                    $validated['reference'],
+                    $notes,
+                    $movedAt,
+                    $reason,
+                );
+            } catch (InsufficientStockException $exception) {
+                return $this->validationRedirectOrJson($request, 'serial_id', $exception->getMessage());
+            } catch (\InvalidArgumentException $exception) {
+                return $this->validationRedirectOrJson($request, 'serial_id', $exception->getMessage());
+            }
+
+            $assetTag = $movement->serial()->value('asset_tag');
+            $message = "Stock Out [{$movement->movement_no}] posted for Asset Tag [{$assetTag}].";
+
+            if ($request->wantsJson() && ! $request->header('X-Inertia')) {
+                return response()->json(['message' => $message, 'movement' => $movement->load('serial')], HttpResponse::HTTP_CREATED);
+            }
+
+            return redirect()->route('inventory.stock-out.index')->with('success', $message);
+        }
+
+        if (! empty($validated['serial_id'])) {
+            return $this->validationRedirectOrJson($request, 'serial_id', 'Select a quantity tracked item for amount-based stock out.');
+        }
+
+        if (empty($validated['quantity'])) {
+            return $this->validationRedirectOrJson($request, 'quantity', 'Enter the quantity to stock out.');
+        }
 
         try {
             $movement = $isDisposal
@@ -456,7 +569,7 @@ class InventoryLedgerController extends Controller
         $dateTo = trim((string) $request->query('date_to', ''));
 
         return InventoryStockMovement::query()
-            ->with(['item:id,code,name,unit', 'warehouse:id,code,name', 'performer:id,name'])
+            ->with(['item:id,code,name,unit', 'serial:id,asset_tag,serial_number', 'warehouse:id,code,name', 'performer:id,name'])
             ->when($forcedTypes !== null, fn (Builder $q) => $q->whereIn('type', $forcedTypes))
             ->when($warehouseId !== null, fn (Builder $q) => $q->where('warehouse_id', $warehouseId))
             ->when($itemId !== null, fn (Builder $q) => $q->where('item_id', $itemId))
@@ -485,7 +598,11 @@ class InventoryLedgerController extends Controller
                 $url = route('inventory.stock-card.index', ['item_id' => $m->item->id, 'warehouse_id' => $m->warehouse_id]);
 
                 return '<a data-inertia-link href="'.e($url).'" class="font-medium text-primary hover:underline">'.e($m->item->name).'</a>'
-                    .'<div class="font-mono text-[11px] text-muted-foreground">'.e($m->item->code).'</div>';
+                    .'<div class="font-mono text-[11px] text-muted-foreground">'.e($m->item->code).'</div>'
+                    .($m->serial !== null
+                        ? '<div class="font-mono text-[11px] font-semibold text-foreground">Asset Tag: '.e($m->serial->asset_tag).'</div>'
+                            .($m->serial->serial_number ? '<div class="font-mono text-[10px] text-muted-foreground">Serial: '.e($m->serial->serial_number).'</div>' : '')
+                        : '');
             })
             ->addColumn('warehouse_name', fn (InventoryStockMovement $m): string => '<span class="text-xs text-foreground">'.e($m->warehouse?->name ?? '—').'</span>')
             ->addColumn('direction_badge', fn (InventoryStockMovement $m): string => (float) $m->quantity >= 0
@@ -623,13 +740,34 @@ class InventoryLedgerController extends Controller
         }
 
         return ProcurementReceipt::query()
-            ->with(['order.vendor:id,name', 'items.orderItem:id,inventory_item_id,description,unit_of_measure'])
+            ->whereNull('stocked_in_at')
+            ->with([
+                'order.vendor:id,name',
+                'items.orderItem:id,inventory_item_id,description,unit_of_measure',
+                'items.orderItem.inventoryItem:id,code,name,tracking_mode,unit',
+                'items.serials:id,receipt_item_id,asset_tag,serial_number',
+            ])
             ->orderByDesc('received_date')
             ->orderByDesc('id')
             ->limit(100)
             ->get()
             ->map(function (ProcurementReceipt $grn): array {
-                $firstLine = $grn->items->first();
+                $receivedItems = $grn->items
+                    ->filter(fn ($line): bool => (float) $line->quantity_received > 0 && $line->orderItem?->inventoryItem !== null)
+                    ->map(fn ($line): array => [
+                        'inventory_item_id' => $line->orderItem->inventoryItem->id,
+                        'item_code' => $line->orderItem->inventoryItem->code,
+                        'item_name' => $line->orderItem->inventoryItem->name,
+                        'tracking_mode' => $line->orderItem->inventoryItem->tracking_mode,
+                        'description' => $line->orderItem->description,
+                        'accepted_quantity' => (float) $line->quantity_received,
+                        'unit' => $line->orderItem->unit_of_measure ?? $line->orderItem->inventoryItem->unit,
+                        'asset_tags' => $line->serials->map(fn ($serial): array => [
+                            'asset_tag' => $serial->asset_tag,
+                            'serial_number' => $serial->serial_number,
+                        ])->all(),
+                    ])->values();
+
                 $totalQty = round((float) $grn->items->sum('quantity_received'), 2);
 
                 return [
@@ -638,40 +776,13 @@ class InventoryLedgerController extends Controller
                     'po_number' => $grn->order?->po_number ?? '—',
                     'vendor_name' => $grn->order?->vendor?->name ?? '—',
                     'label' => "{$grn->receipt_number} — {$grn->order?->po_number} ({$grn->order?->vendor?->name})",
-                    'inventory_item_id' => $firstLine?->orderItem?->inventory_item_id,
+                    'inventory_item_id' => $receivedItems->first()['inventory_item_id'] ?? null,
                     'quantity' => $totalQty,
-                    'description' => $firstLine?->orderItem?->description ?? '',
+                    'description' => $receivedItems->first()['description'] ?? '',
+                    'items' => $receivedItems->all(),
                 ];
             })
-            ->all();
-    }
-
-    /**
-     * @return list<array<string, mixed>>
-     */
-    private function openOrReceivedPoOptions(): array
-    {
-        if (! Schema::hasTable('procurement_orders')) {
-            return [];
-        }
-
-        return ProcurementOrder::query()
-            ->with(['vendor:id,name', 'items:id,purchase_order_id,inventory_item_id,description,quantity_ordered'])
-            ->orderByDesc('order_date')
-            ->orderByDesc('id')
-            ->limit(100)
-            ->get()
-            ->map(function (ProcurementOrder $po): array {
-                $firstItem = $po->items->first();
-
-                return [
-                    'id' => $po->id,
-                    'po_number' => $po->po_number,
-                    'label' => "{$po->po_number} — {$po->vendor?->name}",
-                    'inventory_item_id' => $firstItem?->inventory_item_id,
-                    'quantity' => $firstItem ? (float) $firstItem->quantity_ordered : 1,
-                ];
-            })
+            ->filter(fn (array $grn): bool => $grn['items'] !== [])
             ->all();
     }
 

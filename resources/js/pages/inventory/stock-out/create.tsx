@@ -9,7 +9,9 @@ import { Textarea } from '@/components/shadcn/textarea';
 import FormField from '@/components/ui/form-field';
 
 type PageProps = {
-    items: InventoryCatalogOption[];
+    items: Array<InventoryCatalogOption & {
+        serial_units: Array<{ id: number; asset_tag: string; serial_number: string | null }>;
+    }>;
     warehouses: WarehouseOption[];
     reasons: string[];
 };
@@ -20,6 +22,7 @@ export default function InventoryStockOutCreate() {
 
     const form = useForm({
         item_id: '',
+        serial_id: '',
         warehouse_id: warehouses[0] ? String(warehouses[0].id) : '',
         quantity: '1',
         reason: reasons[0] ?? 'Issue to Department',
@@ -35,8 +38,14 @@ export default function InventoryStockOutCreate() {
         form.setData((prev) => ({
             ...prev,
             item_id: itemId,
+            serial_id: '',
+            quantity: '1',
             warehouse_id: picked ? String(picked.warehouse_id) : prev.warehouse_id,
         }));
+    }
+
+    function handleWarehouseChange(warehouseId: string) {
+        form.setData((prev) => ({ ...prev, warehouse_id: warehouseId, item_id: '', serial_id: '' }));
     }
 
     function handleSubmit(e: FormEvent) {
@@ -87,7 +96,7 @@ export default function InventoryStockOutCreate() {
                         <SearchableSelect
                             options={warehouses.map((w) => ({ value: String(w.id), label: `${w.name} (${w.code})` }))}
                             value={form.data.warehouse_id}
-                            onChange={(val) => form.setData('warehouse_id', val)}
+                            onChange={handleWarehouseChange}
                             placeholder="Select warehouse"
                         />
                     </FormField>
@@ -107,15 +116,38 @@ export default function InventoryStockOutCreate() {
                         </Select>
                     </FormField>
 
-                    <FormField label="Quantity" required error={form.errors.quantity}>
-                        <Input
-                            type="number"
-                            step="0.01"
-                            min="0.01"
-                            value={form.data.quantity}
-                            onChange={(e) => form.setData('quantity', e.target.value)}
-                        />
-                    </FormField>
+                    {selectedItem?.tracking_mode === 'serial_number' ? (
+                        <FormField label="Asset Tag Number" required error={form.errors.serial_id}>
+                            <SearchableSelect
+                                options={selectedItem.serial_units.map((unit) => ({
+                                    value: String(unit.id),
+                                    label: unit.asset_tag,
+                                    sublabel: unit.serial_number ? `Manufacturer serial: ${unit.serial_number}` : 'Manufacturer serial unavailable',
+                                }))}
+                                value={form.data.serial_id}
+                                onChange={(serialId) => {
+                                    form.setData('serial_id', serialId);
+                                    form.setData('quantity', '1');
+                                }}
+                                placeholder="Choose the Asset Tag leaving stock..."
+                            />
+                            {selectedItem.serial_units.length === 0 ? (
+                                <p className="mt-1 text-xs text-muted-foreground">No available Asset Tags for this item in this warehouse.</p>
+                            ) : (
+                                <p className="mt-1 text-xs text-muted-foreground">Stock out is recorded for exactly one selected Asset Tag.</p>
+                            )}
+                        </FormField>
+                    ) : (
+                        <FormField label="Quantity" required error={form.errors.quantity}>
+                            <Input
+                                type="number"
+                                step="0.01"
+                                min="0.01"
+                                value={form.data.quantity}
+                                onChange={(e) => form.setData('quantity', e.target.value)}
+                            />
+                        </FormField>
+                    )}
 
                     <FormField label="Destination / Department / Reference" required error={form.errors.reference}>
                         <Input

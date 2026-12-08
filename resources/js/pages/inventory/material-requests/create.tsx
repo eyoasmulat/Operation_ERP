@@ -12,10 +12,6 @@ type Option = {
     name: string;
 };
 
-type WarehouseOption = Option & {
-    code: string;
-};
-
 type ItemOption = {
     id: number;
     code: string;
@@ -25,7 +21,6 @@ type ItemOption = {
 };
 
 type PageProps = {
-    warehouses: WarehouseOption[];
     departments: Option[];
     items: ItemOption[];
 };
@@ -37,7 +32,6 @@ type RequestLine = {
 };
 
 type FormData = {
-    warehouse_id: string;
     department_id: string;
     required_date: string;
     purpose: string;
@@ -48,10 +42,9 @@ type FormData = {
 const emptyLine: RequestLine = { item_id: '', quantity: '1', notes: '' };
 
 export default function MaterialRequestCreate() {
-    const { warehouses, departments, items } = usePage<PageProps>().props;
+    const { departments, items } = usePage<PageProps>().props;
 
     const form = useForm<FormData>({
-        warehouse_id: warehouses[0] ? String(warehouses[0].id) : '',
         department_id: '',
         required_date: '',
         purpose: '',
@@ -87,22 +80,6 @@ export default function MaterialRequestCreate() {
 
                 <FormSection title="Request details" description="Where the materials are needed and who requested them." icon={<ClipboardList className="size-4" />}>
                     <div className="grid gap-4 sm:grid-cols-2">
-                        <Field label="Source warehouse" htmlFor="warehouse_id" required error={form.errors.warehouse_id}>
-                            <select
-                                id="warehouse_id"
-                                className={selectClass}
-                                value={form.data.warehouse_id}
-                                onChange={(event) => form.setData('warehouse_id', event.target.value)}
-                            >
-                                <option value="">Select a warehouse</option>
-                                {warehouses.map((warehouse) => (
-                                    <option key={warehouse.id} value={warehouse.id}>
-                                        {warehouse.name} ({warehouse.code})
-                                    </option>
-                                ))}
-                            </select>
-                        </Field>
-
                         <Field label="Department" htmlFor="department_id" error={form.errors.department_id}>
                             <select
                                 id="department_id"

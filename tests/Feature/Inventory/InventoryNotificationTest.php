@@ -31,7 +31,6 @@ class InventoryNotificationTest extends TestCase
         return InventoryCategory::create([
             'name' => $individual ? 'Equipment' : 'Consumables',
             'code' => $individual ? 'EQPT' : 'CONS',
-            'track_individually' => $individual,
         ]);
     }
 
@@ -52,6 +51,7 @@ class InventoryNotificationTest extends TestCase
             'category_id' => $category->id,
             'warehouse_id' => $warehouse->id,
             'unit' => 'pcs',
+            'tracking_mode' => $category->name === 'Equipment' ? 'serial_number' : 'quantity',
             'quantity' => $quantity,
         ]);
     }

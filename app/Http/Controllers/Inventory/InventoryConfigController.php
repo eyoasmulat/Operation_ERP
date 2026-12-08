@@ -206,12 +206,10 @@ class InventoryConfigController extends Controller
                 'is_active' => $u->is_active,
             ])->all(),
             'unit_types' => ['Count', 'Weight', 'Volume', 'Length', 'Area', 'Time', 'Packaging'],
-            'categories' => InventoryCategory::query()->withCount('items')->orderBy('name')->get(['id', 'code', 'name', 'track_individually'])->all(),
+            'categories' => InventoryCategory::query()->withCount('items')->orderBy('name')->get(['id', 'code', 'name'])->all(),
             'category_stats' => [
                 ['label' => 'Total Categories', 'value' => InventoryCategory::query()->count()],
                 ['label' => 'Active', 'value' => InventoryCategory::query()->where('is_active', true)->count()],
-                ['label' => 'Individual Tracking', 'value' => InventoryCategory::query()->where('track_individually', true)->count()],
-                ['label' => 'Quantity Tracking', 'value' => InventoryCategory::query()->where('track_individually', false)->count()],
             ],
             'material_types_summary' => [
                 'total' => InventoryMaterialType::query()->count(),

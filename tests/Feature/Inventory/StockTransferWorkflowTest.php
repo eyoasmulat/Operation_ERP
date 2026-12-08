@@ -16,12 +16,11 @@ class StockTransferWorkflowTest extends TestCase
 {
     use RefreshDatabase;
 
-    private function category(bool $trackIndividually): InventoryCategory
+    private function category(): InventoryCategory
     {
         return InventoryCategory::create([
-            'name' => $trackIndividually ? 'Equipment' : 'Consumables',
-            'code' => $trackIndividually ? 'EQPT' : 'CONS',
-            'track_individually' => $trackIndividually,
+            'name' => 'Stock Category',
+            'code' => 'STCK',
         ]);
     }
 
@@ -50,7 +49,7 @@ class StockTransferWorkflowTest extends TestCase
         $user = User::factory()->create();
         $source = $this->warehouse('WH1', 'Main Warehouse');
         $destination = $this->warehouse('WH2', 'Annex Warehouse');
-        $item = $this->item($this->category(false), $source, '8');
+        $item = $this->item($this->category(), $source, '8');
         $service = app(TransferService::class);
 
         $transfer = $service->create($user, [
@@ -80,7 +79,8 @@ class StockTransferWorkflowTest extends TestCase
         $user = User::factory()->create();
         $source = $this->warehouse('WH1', 'Main Warehouse');
         $destination = $this->warehouse('WH2', 'Annex Warehouse');
-        $item = $this->item($this->category(true), $source, '1');
+        $item = $this->item($this->category(), $source, '1');
+        $item->update(['tracking_mode' => 'serial_number']);
         $service = app(TransferService::class);
 
         try {

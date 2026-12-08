@@ -85,7 +85,6 @@ class InventoryCreatePageTest extends TestCase
         $category = InventoryCategory::create([
             'name' => 'Office Supplies',
             'code' => 'OFFC',
-            'track_individually' => false,
         ]);
         $warehouse = InventoryWarehouse::create([
             'code' => 'WH1',
@@ -101,6 +100,7 @@ class InventoryCreatePageTest extends TestCase
                 'warehouse_id' => $warehouse->id,
                 'unit' => 'ream',
                 'quantity' => 5,
+                'tracking_mode' => 'quantity',
             ])
             ->assertRedirect('/inventory/items');
 

@@ -16,7 +16,7 @@ final class InventoryCatalog
     public static function options(): array
     {
         return InventoryItem::query()
-            ->with(['warehouse:id,code,name', 'category:id,name,code,track_individually'])
+            ->with(['warehouse:id,code,name', 'category:id,name,code'])
             ->where('item_status', '!=', ItemStatus::Disposed->value)
             ->orderBy('name')
             ->orderBy('code')
@@ -35,7 +35,7 @@ final class InventoryCatalog
                 'available_quantity' => (float) $item->availableQuantity(),
                 'reorder_level' => (float) $item->reorder_level,
                 'max_stock_level' => $item->max_stock_level !== null ? (float) $item->max_stock_level : null,
-                'track_individually' => (bool) $item->category?->track_individually,
+                'tracking_mode' => $item->tracking_mode,
             ])
             ->all();
     }

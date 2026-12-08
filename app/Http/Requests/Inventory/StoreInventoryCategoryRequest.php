@@ -31,7 +31,6 @@ class StoreInventoryCategoryRequest extends FormRequest
                 'regex:/^[a-z0-9]+$/i',
                 Rule::unique('inventory_categories', 'code')->ignore($categoryId),
             ],
-            'track_individually' => ['required', 'boolean'],
             'description' => ['nullable', 'string', 'max:1000'],
             'is_active' => ['nullable', 'boolean'],
         ];

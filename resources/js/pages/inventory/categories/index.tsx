@@ -28,7 +28,6 @@ type PageProps = {
 type FormState = {
     name: string;
     code: string;
-    track_individually: boolean;
     description: string;
     is_active: boolean;
 };
@@ -37,21 +36,16 @@ type CategoryRow = {
     id: number;
     name: string;
     code: string;
-    track_individually: boolean;
-    handling: string;
     items_count: number;
     description: string | null;
     is_active: boolean;
 };
 
-const emptyForm: FormState = { name: '', code: '', track_individually: false, description: '', is_active: true };
-
-const selectClass = 'flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm focus:outline-none focus:ring-1 focus:ring-ring';
+const emptyForm: FormState = { name: '', code: '', description: '', is_active: true };
 
 const columns: YajraColumn[] = [
     { data: 'code_badge', title: 'Code', orderable: false, searchable: false },
     { data: 'name', title: 'Category' },
-    { data: 'handling', title: 'Item Handling', orderable: false, searchable: false },
     { data: 'items_count', title: 'Items', className: 'text-right', orderable: false, searchable: false },
     { data: 'status_badge', title: 'Status', orderable: false, searchable: false },
     { data: 'actions', title: 'Actions', orderable: false, searchable: false, className: 'text-right w-28' },
@@ -87,7 +81,6 @@ export default function InventoryCategoriesIndex() {
                 setForm({
                     name: cat.name,
                     code: cat.code,
-                    track_individually: Boolean(cat.track_individually),
                     description: cat.description ?? '',
                     is_active: Boolean(cat.is_active ?? true),
                 });
@@ -122,7 +115,6 @@ export default function InventoryCategoriesIndex() {
                 {
                     name: form.name,
                     code: form.code.toUpperCase(),
-                    track_individually: form.track_individually,
                     description: form.description || null,
                     is_active: form.is_active,
                 },
@@ -144,7 +136,7 @@ export default function InventoryCategoriesIndex() {
     return (
         <AccessShell
             title="Categories"
-            description="Categories group items and determine how items are managed."
+            description="Categories group related items in the central catalog."
             breadcrumbs={[{ label: 'Inventory', href: '/inventory/items' }, { label: 'Categories' }]}
             actions={
                 can.manage ? (
@@ -155,7 +147,7 @@ export default function InventoryCategoriesIndex() {
             }
         >
             {/* Stats */}
-            <div className="mb-5 grid gap-4 sm:grid-cols-4">
+            <div className="mb-5 grid gap-4 sm:grid-cols-2">
                 {stats.map((s) => (
                     <Card key={s.label}>
                         <CardContent className="p-4">
@@ -183,7 +175,7 @@ export default function InventoryCategoriesIndex() {
                 <DialogContent className="sm:max-w-lg">
                     <DialogHeader>
                         <DialogTitle>{editingId ? 'Edit Category' : 'Add Category'}</DialogTitle>
-                        <DialogDescription>Define how items in this category are managed.</DialogDescription>
+                        <DialogDescription>Enter a category name and code for catalog organization.</DialogDescription>
                     </DialogHeader>
                     <form id="cat-form" onSubmit={save} className="grid gap-4 sm:grid-cols-2">
                         <div>
@@ -195,14 +187,6 @@ export default function InventoryCategoriesIndex() {
                             <Label htmlFor="cat-code">Code <span className="text-destructive">*</span></Label>
                             <Input id="cat-code" required maxLength={4} value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase() })} placeholder="CMP" className="font-mono uppercase" />
                             {errors.code && <p className="mt-1 text-xs text-destructive">{errors.code}</p>}
-                        </div>
-                        <div className="sm:col-span-2">
-                            <Label htmlFor="cat-handling">Item Handling <span className="text-destructive">*</span></Label>
-                            <select id="cat-handling" className={selectClass} value={form.track_individually ? 'individual' : 'quantity'} onChange={(e) => setForm({ ...form, track_individually: e.target.value === 'individual' })}>
-                                <option value="individual">Individually managed (one record per physical unit)</option>
-                                <option value="quantity">Quantity-based (one record with quantity)</option>
-                            </select>
-                            <p className="mt-1 text-[10px] text-muted-foreground">The Category controls tracking — no Tracking Mode field on the item form.</p>
                         </div>
                         <div className="sm:col-span-2">
                             <Label htmlFor="cat-desc">Description</Label>

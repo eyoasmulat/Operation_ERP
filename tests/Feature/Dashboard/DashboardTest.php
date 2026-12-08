@@ -387,7 +387,6 @@ class DashboardTest extends TestCase
         $category = InventoryCategory::query()->create([
             'name' => 'Office supplies',
             'code' => 'OFFC',
-            'track_individually' => false,
         ]);
         $warehouse = InventoryWarehouse::query()->create([
             'code' => 'WH1',

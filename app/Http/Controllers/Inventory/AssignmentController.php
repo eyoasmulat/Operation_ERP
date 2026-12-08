@@ -79,7 +79,8 @@ class AssignmentController extends Controller
 
         $query = InventoryAssignment::query()
             ->with([
-                'item:id,code,name,category_id,warehouse_id',
+                'serial:id,asset_tag,serial_number',
+                'item:id,code,name,category_id,warehouse_id,tracking_mode,unit',
                 'item.category:id,name',
                 'item.warehouse:id,code,name',
                 'employee:id,full_name',
@@ -102,7 +103,9 @@ class AssignmentController extends Controller
         return DataTables::eloquent($query)
             ->addColumn('item_cell', fn (InventoryAssignment $a): string => '<span class="font-mono text-xs font-bold text-foreground">'.e($a->item?->code ?? '—').'</span>')
             ->addColumn('item_label', fn (InventoryAssignment $a): string => '<span class="font-semibold text-foreground">'.e($a->item?->name ?? '—').'</span>'
-                .'<div class="text-[11px] text-muted-foreground">'.e($a->item?->category?->name ?? '—').' · '.e($a->item?->warehouse?->name ?? '—').'</div>')
+                .'<div class="text-[11px] text-muted-foreground">'.e($a->item?->category?->name ?? '—').' · '.e($a->item?->warehouse?->name ?? '—').'</div>'
+                .($a->item?->isQuantityBased() ? '<div class="font-mono text-[11px] text-muted-foreground">'.e((string) $a->quantity_assigned).' '.e($a->item->unit).'</div>' : '')
+                .($a->serial ? '<div class="font-mono text-[11px] text-muted-foreground">'.e($a->serial->asset_tag).($a->serial->serial_number ? ' · '.e($a->serial->serial_number) : '').'</div>' : ''))
             ->addColumn('employee_label', fn (InventoryAssignment $a): string => '<div class="flex items-center gap-2">'
                 .'<span class="grid size-6 shrink-0 place-items-center rounded-full bg-[#E8F1FF] text-[10px] font-bold text-[#003F94]">'.e(strtoupper(mb_substr($a->employee?->full_name ?? '?', 0, 1))).'</span>'
                 .'<span class="text-[13px] font-medium text-foreground">'.e($a->employee?->full_name ?? '—').'</span>'
@@ -163,7 +166,7 @@ class AssignmentController extends Controller
         Gate::authorize('inventory.assignments_view');
 
         return response()->json([
-            'assignment' => $this->serializeAssignment($assignment->load(['item.category:id,name,code', 'item.warehouse:id,code,name', 'employee', 'issuer', 'receiver'])),
+            'assignment' => $this->serializeAssignment($assignment->load(['serial', 'item.category:id,name,code', 'item.warehouse:id,code,name', 'employee', 'issuer', 'receiver'])),
         ]);
     }
 
@@ -183,6 +186,8 @@ class AssignmentController extends Controller
                 'expected_return_at' => $validated['expected_return_at'] ?? null,
                 'condition_before' => $validated['condition_before'] ?? null,
                 'notes' => $validated['notes'] ?? null,
+                'inventory_serial_id' => isset($validated['inventory_serial_id']) ? (int) $validated['inventory_serial_id'] : null,
+                'quantity_assigned' => $validated['quantity_assigned'] ?? null,
             ], $user);
         } catch (InvalidArgumentException $exception) {
             return $this->validationFailure($exception);
@@ -206,7 +211,7 @@ class AssignmentController extends Controller
 
         return response()->json([
             'message' => $message,
-            'assignment' => $this->serializeAssignment($assignment->load(['item', 'employee', 'issuer'])),
+            'assignment' => $this->serializeAssignment($assignment->load(['serial', 'item', 'employee', 'issuer'])),
         ], HttpResponse::HTTP_CREATED);
     }
 
@@ -223,7 +228,7 @@ class AssignmentController extends Controller
 
         return response()->json([
             'message' => "Item [{$assignment->item?->code}] returned successfully.",
-            'assignment' => $this->serializeAssignment($assignment->load(['item', 'employee', 'receiver'])),
+            'assignment' => $this->serializeAssignment($assignment->load(['serial', 'item', 'employee', 'receiver'])),
         ]);
     }
 
@@ -247,7 +252,8 @@ class AssignmentController extends Controller
     {
         $query = InventoryAssignment::query()
             ->with([
-                'item:id,code,name,category_id,warehouse_id',
+                'serial',
+                'item:id,code,name,category_id,warehouse_id,tracking_mode,unit',
                 'item.category:id,name,code',
                 'item.warehouse:id,code,name',
                 'employee:id,full_name',
@@ -295,10 +301,16 @@ class AssignmentController extends Controller
     private function availableItemsQuery(?int $warehouseId = null): Builder
     {
         $query = InventoryItem::query()
-            ->with(['category:id,name,code', 'warehouse:id,code,name'])
-            ->whereHas('category', fn (Builder $query): Builder => $query->where('track_individually', true))
-            ->where('item_status', ItemStatus::Available)
-            ->doesntHave('activeAssignment');
+            ->with(['category:id,name,code', 'warehouse:id,code,name', 'serials' => fn ($serials) => $serials->where('status', ItemStatus::Available)->orderBy('asset_tag')])
+            ->where(function (Builder $query): void {
+                $query->where(function (Builder $serialItems): void {
+                    $serialItems->where('tracking_mode', 'serial_number')
+                        ->whereHas('serials', fn (Builder $serials): Builder => $serials->where('status', ItemStatus::Available));
+                })->orWhere(function (Builder $quantityItems): void {
+                    $quantityItems->where('tracking_mode', 'quantity')
+                        ->whereColumn('quantity', '>', 'reserved_quantity');
+                });
+            });
 
         if ($warehouseId !== null) {
             $query->where('warehouse_id', $warehouseId);
@@ -326,8 +338,12 @@ class AssignmentController extends Controller
             'created_at' => $assignment->created_at?->toDateString(),
             'item_code' => $item?->code ?? '',
             'item_name' => $item?->name ?? '-',
+            'asset_tag' => $assignment->serial?->asset_tag,
+            'serial_number' => $assignment->serial?->serial_number,
             'category' => $item?->category?->name ?? '-',
             'warehouse' => $item?->warehouse?->name ?? '-',
+            'quantity_assigned' => (string) $assignment->quantity_assigned,
+            'unit' => $item?->unit,
             'employee' => $employee?->full_name ?? '-',
             'issued_by' => $assignment->issuer?->name,
             'assigned_at' => $assignment->assigned_at?->toDateString(),
@@ -351,6 +367,14 @@ class AssignmentController extends Controller
             'category' => $item->category?->name ?? '-',
             'warehouse_id' => $item->warehouse_id,
             'warehouse' => $item->warehouse?->name ?? '-',
+            'tracking_mode' => $item->tracking_mode,
+            'available_quantity' => $item->availableQuantity(),
+            'unit' => $item->unit,
+            'serial_units' => $item->serials->map(fn ($serial): array => [
+                'id' => $serial->id,
+                'asset_tag' => $serial->asset_tag,
+                'serial_number' => $serial->serial_number,
+            ])->values()->all(),
         ])->all();
     }
 

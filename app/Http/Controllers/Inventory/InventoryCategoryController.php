@@ -24,8 +24,6 @@ class InventoryCategoryController extends InventoryBaseController
         return Inertia::render('inventory/categories/index', [
             'stats' => [
                 ['label' => 'Total categories', 'value' => InventoryCategory::count()],
-                ['label' => 'Individual', 'value' => InventoryCategory::where('track_individually', true)->count()],
-                ['label' => 'Quantity-based', 'value' => InventoryCategory::where('track_individually', false)->count()],
                 ['label' => 'Inactive', 'value' => InventoryCategory::where('is_active', false)->count()],
             ],
             'can' => [
@@ -51,9 +49,6 @@ class InventoryCategoryController extends InventoryBaseController
             ->addColumn('code_badge', fn (InventoryCategory $c): string => '<span class="font-mono text-xs font-semibold text-primary">'.e($c->code).'</span>')
             ->editColumn('name', fn (InventoryCategory $c): string => '<span class="font-semibold text-foreground">'.e($c->name).'</span>'
                 .($c->description ? '<div class="text-[11px] text-muted-foreground">'.e($c->description).'</div>' : ''))
-            ->addColumn('handling', fn (InventoryCategory $c): string => $c->track_individually
-                    ? '<span class="inline-flex items-center rounded px-1.5 py-0.5 text-[11px] font-semibold bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300">Individual</span>'
-                    : '<span class="inline-flex items-center rounded px-1.5 py-0.5 text-[11px] font-semibold bg-muted text-muted-foreground">Quantity</span>')
             ->editColumn('items_count', fn (InventoryCategory $c): string => '<span class="font-mono text-xs font-semibold">'.e((string) ($c->items_count ?? 0)).'</span>')
             ->addColumn('status_badge', fn (InventoryCategory $c): string => DataTableHtml::badge($c->is_active ? 'Active' : 'Inactive', $c->is_active ? 'green' : 'neutral'))
             ->addColumn('actions', function (InventoryCategory $c) use ($canManage): string {
@@ -66,8 +61,8 @@ class InventoryCategoryController extends InventoryBaseController
                     .'<button type="button" data-action="delete" data-id="'.$c->id.'" data-name="'.e($c->name).'" class="rounded border border-border px-2 py-1 text-xs font-medium text-destructive hover:bg-destructive/10">Delete</button>'
                     .'</div>';
             })
-            ->rawColumns(['code_badge', 'name', 'handling', 'items_count', 'status_badge', 'actions'])
-            ->only(['id', 'code_badge', 'name', 'handling', 'items_count', 'status_badge', 'actions'])
+            ->rawColumns(['code_badge', 'name', 'items_count', 'status_badge', 'actions'])
+            ->only(['id', 'code_badge', 'name', 'items_count', 'status_badge', 'actions'])
             ->toJson();
     }
 
@@ -154,8 +149,6 @@ class InventoryCategoryController extends InventoryBaseController
             'name' => $category->name,
             'code' => $category->code,
             'created_at' => $category->created_at?->toDateString(),
-            'track_individually' => $category->track_individually,
-            'handling' => $category->track_individually ? 'Individual' : 'Quantity-based',
             'items_count' => $category->items_count ?? $category->items()->count(),
             'description' => $category->description,
             'is_active' => $category->is_active,

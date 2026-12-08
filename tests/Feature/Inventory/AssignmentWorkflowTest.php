@@ -23,7 +23,6 @@ class AssignmentWorkflowTest extends TestCase
         $category = InventoryCategory::create([
             'name' => 'Laptops',
             'code' => 'LAPT',
-            'track_individually' => true,
         ]);
         $warehouse = InventoryWarehouse::create([
             'code' => 'WH1',
@@ -36,6 +35,8 @@ class AssignmentWorkflowTest extends TestCase
             'category_id' => $category->id,
             'warehouse_id' => $warehouse->id,
             'unit' => 'pcs',
+            'tracking_mode' => 'serial_number',
+            'tracking_mode' => 'serial_number',
             'quantity' => '1',
         ]);
     }

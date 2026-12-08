@@ -3,7 +3,6 @@
 namespace App\Http\Requests\Inventory;
 
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Validation\Rule;
 
 class StoreMaterialRequestRequest extends FormRequest
 {
@@ -15,11 +14,6 @@ class StoreMaterialRequestRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'warehouse_id' => [
-                'required',
-                'integer',
-                Rule::exists('inventory_warehouses', 'id')->where('is_active', true),
-            ],
             'department_id' => ['nullable', 'integer', 'exists:organizational_units,id'],
             'required_date' => ['nullable', 'date'],
             'purpose' => ['nullable', 'string', 'max:1000'],

@@ -3,17 +3,24 @@
 namespace Tests\Feature\Procurement;
 
 use App\Enums\Finance\BillStatus;
+use App\Enums\ItemStatus;
 use App\Enums\Procurement\PurchaseOrderStatus;
 use App\Enums\Procurement\RequisitionPriority;
 use App\Enums\Procurement\RequisitionStatus;
 use App\Models\BusinessDocument;
+use App\Models\EmployeeProfile;
 use App\Models\FinanceAccount;
 use App\Models\FinanceBill;
 use App\Models\FinanceCostCenter;
 use App\Models\FinanceTaxRate;
 use App\Models\FinanceVendor;
+use App\Models\InventoryCategory;
+use App\Models\InventoryItem;
+use App\Models\InventorySerial;
+use App\Models\InventoryWarehouse;
 use App\Models\ProcurementOrder;
 use App\Models\ProcurementRequisition;
+use App\Services\Inventory\AssignmentService;
 use App\Services\Procurement\ProcurementRequisitionService;
 use Database\Seeders\FinanceFoundationSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -53,6 +60,8 @@ class ProcurementWorkflowTest extends TestCase
             'procurement_orders.receive',
             'procurement_orders.cancel',
             'procurement_orders.convert_to_bill',
+            'inventory.items_edit',
+            'inventory.assignments_view',
             'finance_payables.view',
             'finance_payables.create',
         ]);
@@ -64,7 +73,7 @@ class ProcurementWorkflowTest extends TestCase
             'code' => 'CC-OPS',
             'name' => 'Operations',
             'currency' => 'ETB',
-            'annual_budget' => 100000,
+            'annual_budget' => 1000000,
             'is_active' => true,
         ]);
 
@@ -75,6 +84,18 @@ class ProcurementWorkflowTest extends TestCase
             'payment_terms_days' => 15,
             'default_expense_account_id' => $expenseAccount->id,
             'is_active' => true,
+        ]);
+
+        $category = InventoryCategory::query()->create(['name' => 'Computers', 'code' => 'COMP']);
+        $warehouse = InventoryWarehouse::query()->create(['code' => 'WH-COMP', 'name' => 'Computer Store', 'location' => 'Main']);
+        $computer = InventoryItem::query()->create([
+            'name' => 'Dell Computer',
+            'category_id' => $category->id,
+            'warehouse_id' => $warehouse->id,
+            'unit' => 'pcs',
+            'tracking_mode' => 'serial_number',
+            'expected_quantity' => 10,
+            'quantity' => 0,
         ]);
 
         // 1. Requester creates a Draft PR
@@ -93,7 +114,8 @@ class ProcurementWorkflowTest extends TestCase
                 'items' => [
                     [
                         'description' => '27-inch IPS Monitor',
-                        'quantity' => 4,
+                        'inventory_item_id' => $computer->id,
+                        'quantity' => 10,
                         'unit_of_measure' => 'pcs',
                         'estimated_unit_price' => 15000,
                         'expense_account_id' => $expenseAccount->id,
@@ -105,7 +127,7 @@ class ProcurementWorkflowTest extends TestCase
 
         $pr = ProcurementRequisition::query()->with('items')->firstOrFail();
         $this->assertSame(RequisitionStatus::Draft, $pr->status);
-        $this->assertEquals(60000.00, (float) $pr->estimated_total);
+        $this->assertEquals(150000.00, (float) $pr->estimated_total);
 
         // 2. Submit PR
         $this->actingAs($requester)
@@ -152,6 +174,13 @@ class ProcurementWorkflowTest extends TestCase
         $this->assertCount(1, $po->items);
 
         $poItem = $po->items->firstOrFail();
+        $serialUnits = static fn (int $first, int $last): array => array_map(
+            fn (int $number): array => [
+                'serial_number' => $number % 2 === 1 ? 'DELL-'.(1000 + $number) : null,
+                'condition' => 'good',
+            ],
+            range($first, $last),
+        );
 
         // 6. Issue PO to Vendor
         $this->actingAs($manager)
@@ -162,7 +191,21 @@ class ProcurementWorkflowTest extends TestCase
         $po->refresh();
         $this->assertSame(PurchaseOrderStatus::Issued, $po->status);
 
-        // 7. Record Partial Goods Receipt (2 of 4 units)
+        // 7. Record Partial Goods Receipt (5 of 10 units)
+        $this->actingAs($manager)
+            ->post("/procurement/orders/{$po->id}/receive", [
+                'received_date' => now()->toDateString(),
+                'items' => [[
+                    'purchase_order_item_id' => $poItem->id,
+                    'quantity_received' => 5,
+                    'quantity_delivered' => 5,
+                    'quantity_rejected' => 0,
+                ]],
+            ])
+            ->assertSessionHasErrors('items.0.serial_units');
+        $this->assertDatabaseCount('procurement_receipts', 0);
+        $this->assertDatabaseCount('inventory_stock_movements', 0);
+
         $this->actingAs($manager)
             ->post("/procurement/orders/{$po->id}/receive", [
                 'received_date' => now()->toDateString(),
@@ -170,7 +213,10 @@ class ProcurementWorkflowTest extends TestCase
                 'items' => [
                     [
                         'purchase_order_item_id' => $poItem->id,
-                        'quantity_received' => 2,
+                        'quantity_received' => 5,
+                        'quantity_delivered' => 5,
+                        'quantity_rejected' => 0,
+                        'serial_units' => $serialUnits(1, 5),
                         'condition_notes' => 'Good condition',
                     ],
                 ],
@@ -181,22 +227,85 @@ class ProcurementWorkflowTest extends TestCase
         $po->refresh();
         $poItem->refresh();
         $this->assertSame(PurchaseOrderStatus::PartiallyReceived, $po->status);
-        $this->assertEquals(2.00, (float) $poItem->quantity_received);
+        $this->assertEquals(5.00, (float) $poItem->quantity_received);
+        $this->assertSame('0.0000', (string) $computer->fresh()->quantity);
+        $this->assertCount(5, InventorySerial::query()->where('item_id', $computer->id)->get());
+        $this->assertDatabaseCount('inventory_stock_movements', 0);
 
-        // 8. Over-receipt attempt (trying to receive 3 when only 2 remain) must fail validation
+        $firstReceipt = $po->receipts()->firstOrFail();
+        $this->actingAs($manager)
+            ->post('/inventory/stock-in', ['grn_id' => $firstReceipt->id])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+        $this->assertSame('5.0000', (string) $computer->fresh()->quantity);
+        $this->assertDatabaseCount('inventory_stock_movements', 1);
+        $this->assertNotNull($firstReceipt->fresh()->stocked_in_at);
+
+        $existingSerial = InventorySerial::query()
+            ->where('item_id', $computer->id)
+            ->whereNotNull('serial_number')
+            ->firstOrFail();
+        $otherItem = InventoryItem::query()->create([
+            'name' => 'Dell Computer Model B',
+            'category_id' => $category->id,
+            'warehouse_id' => $warehouse->id,
+            'unit' => 'pcs',
+            'tracking_mode' => 'serial_number',
+            'expected_quantity' => 1,
+            'quantity' => 0,
+        ]);
+        $serialForOtherItem = InventorySerial::query()->create([
+            'item_id' => $otherItem->id,
+            'warehouse_id' => $warehouse->id,
+            'receipt_id' => $firstReceipt->id,
+            'receipt_item_id' => $firstReceipt->items()->firstOrFail()->id,
+            'asset_tag' => 'AIT-MOD-000001',
+            'serial_number' => $existingSerial->serial_number,
+            'condition' => 'good',
+            'status' => ItemStatus::Received,
+        ]);
+        $this->assertDatabaseHas('inventory_serials', [
+            'id' => $serialForOtherItem->id,
+            'item_id' => $otherItem->id,
+            'serial_number' => $existingSerial->serial_number,
+        ]);
+        $serialForOtherItem->delete();
+
+        $this->actingAs($manager)
+            ->post("/procurement/orders/{$po->id}/receive", [
+                'received_date' => now()->toDateString(),
+                'items' => [[
+                    'purchase_order_item_id' => $poItem->id,
+                    'quantity_received' => 5,
+                    'quantity_delivered' => 5,
+                    'quantity_rejected' => 0,
+                    'serial_units' => $serialUnits(1, 5),
+                ]],
+            ])
+            ->assertSessionHasErrors('items.0.serial_units.0.serial_number');
+        $this->assertSame(1, $po->receipts()->count());
+
+        $this->actingAs($manager)
+            ->post('/inventory/stock-in', ['grn_id' => $firstReceipt->id])
+            ->assertSessionHasErrors('grn_id');
+        $this->assertSame('5.0000', (string) $computer->fresh()->quantity);
+        $this->assertDatabaseCount('inventory_stock_movements', 1);
+
+        // 8. Over-receipt attempt (trying to receive 6 when only 5 remain) must fail validation
         $this->actingAs($manager)
             ->post("/procurement/orders/{$po->id}/receive", [
                 'received_date' => now()->toDateString(),
                 'items' => [
                     [
                         'purchase_order_item_id' => $poItem->id,
-                        'quantity_received' => 3,
+                        'quantity_received' => 6,
+                        'serial_units' => $serialUnits(11, 16),
                     ],
                 ],
             ])
             ->assertSessionHasErrors('items.0.quantity_received');
 
-        // 9. Receive remaining 2 units -> PO transitions to Received
+        // 9. Receive remaining 5 units -> PO transitions to Received
         $this->actingAs($manager)
             ->post("/procurement/orders/{$po->id}/receive", [
                 'received_date' => now()->toDateString(),
@@ -204,7 +313,10 @@ class ProcurementWorkflowTest extends TestCase
                 'items' => [
                     [
                         'purchase_order_item_id' => $poItem->id,
-                        'quantity_received' => 2,
+                        'quantity_received' => 5,
+                        'quantity_delivered' => 5,
+                        'quantity_rejected' => 0,
+                        'serial_units' => $serialUnits(6, 10),
                     ],
                 ],
             ])
@@ -214,6 +326,73 @@ class ProcurementWorkflowTest extends TestCase
         $po->refresh();
         $this->assertSame(PurchaseOrderStatus::Received, $po->status);
         $this->assertCount(2, $po->receipts);
+
+        $secondReceipt = $po->receipts()->latest('id')->firstOrFail();
+        $this->actingAs($manager)
+            ->post('/inventory/stock-in', ['grn_id' => $secondReceipt->id])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame('10.0000', (string) $computer->fresh()->quantity);
+        $this->assertDatabaseCount('inventory_serials', 10);
+        $this->assertDatabaseCount('inventory_stock_movements', 2);
+        $this->assertSame(5, InventorySerial::query()->where('item_id', $computer->id)->whereNotNull('serial_number')->count());
+        $this->assertSame(5, InventorySerial::query()->where('item_id', $computer->id)->whereNull('serial_number')->count());
+        $this->assertSame(10, InventorySerial::query()->where('item_id', $computer->id)->distinct('asset_tag')->count('asset_tag'));
+        $this->assertSame(10, InventorySerial::query()->where('item_id', $computer->id)->where('asset_tag', 'like', 'AIT-DEL-%')->count(), InventorySerial::query()->where('item_id', $computer->id)->pluck('asset_tag')->implode(', '));
+        $this->assertSame(
+            ['available' => 10],
+            InventorySerial::query()->where('item_id', $computer->id)->selectRaw('status, count(*) as aggregate')->groupBy('status')->pluck('aggregate', 'status')->all(),
+        );
+        $firstReceiptLine = $po->receipts()->firstOrFail()->items()->firstOrFail();
+        $this->assertDatabaseHas('inventory_serials', [
+            'receipt_id' => $firstReceiptLine->receipt_id,
+            'receipt_item_id' => $firstReceiptLine->id,
+            'item_id' => $computer->id,
+        ]);
+
+        $availableUnit = InventorySerial::query()->where('item_id', $computer->id)->whereNull('serial_number')->firstOrFail();
+        $employee = EmployeeProfile::factory()->create();
+        $assignment = app(AssignmentService::class)->assign($computer, [
+            'warehouse_id' => $warehouse->id,
+            'employee_id' => $employee->id,
+            'inventory_serial_id' => $availableUnit->id,
+        ], $manager);
+        $this->assertSame($availableUnit->id, $assignment->fresh()->inventory_serial_id);
+        $this->assertSame(ItemStatus::Assigned, $availableUnit->fresh()->status);
+        $this->assertSame(9, InventorySerial::query()->where('item_id', $computer->id)->where('status', ItemStatus::Available)->count());
+        $returnedAssignment = app(AssignmentService::class)->returnItem($assignment, ['condition_after' => 'good'], $manager);
+        $this->assertNotNull($returnedAssignment->fresh()->returned_at);
+        $this->assertSame(ItemStatus::Available, $availableUnit->fresh()->status);
+        $this->assertSame(10, InventorySerial::query()->where('item_id', $computer->id)->where('status', ItemStatus::Available)->count());
+        $this->actingAs($manager)
+            ->getJson(route('inventory.assignments.available-items', ['warehouse_id' => $warehouse->id]))
+            ->assertOk()
+            ->assertJsonPath('items.0.name', 'Dell Computer')
+            ->assertJsonCount(10, 'items.0.serial_units');
+
+        $stockOutData = [
+            'item_id' => $computer->id,
+            'warehouse_id' => $warehouse->id,
+            'reason' => 'Issue to Department',
+            'reference' => 'IT Department',
+            'moved_at' => now()->toDateString(),
+        ];
+        $this->actingAs($manager)
+            ->postJson('/inventory/stock-out', $stockOutData)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('serial_id');
+
+        $this->actingAs($manager)
+            ->postJson('/inventory/stock-out', $stockOutData + ['serial_id' => $availableUnit->id])
+            ->assertCreated()
+            ->assertJsonPath('movement.serial_id', $availableUnit->id);
+        $this->assertSame(ItemStatus::Assigned, $availableUnit->fresh()->status);
+        $this->assertSame('9.0000', (string) $computer->fresh()->quantity);
+        $this->assertDatabaseHas('inventory_stock_movements', [
+            'serial_id' => $availableUnit->id,
+            'quantity' => '-1.0000',
+        ]);
 
         // 10. 3-Way Match conversion to Finance Draft Vendor Bill
         $this->actingAs($manager)
@@ -230,7 +409,7 @@ class ProcurementWorkflowTest extends TestCase
         $this->assertSame($po->po_number, $bill->vendor_reference);
         $this->assertSame($costCenter->id, $bill->cost_center_id);
         $this->assertEquals((float) $po->total, (float) $bill->total);
-        $this->assertEquals(4.00, (float) $bill->items->firstOrFail()->quantity);
+        $this->assertEquals(10.00, (float) $bill->items->firstOrFail()->quantity);
 
         // 11. Double conversion is forbidden
         $this->actingAs($manager)

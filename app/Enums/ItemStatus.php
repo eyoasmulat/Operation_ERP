@@ -11,6 +11,7 @@ namespace App\Enums;
 enum ItemStatus: string
 {
     case Available = 'available';
+    case Received = 'received';
     case Assigned = 'assigned';
     case Returned = 'returned';
     case UnderMaintenance = 'under_maintenance';
@@ -23,6 +24,7 @@ enum ItemStatus: string
     {
         return match ($this) {
             self::Available => 'Available',
+            self::Received => 'Awaiting Stock In',
             self::Assigned => 'Assigned',
             self::Returned => 'Returned',
             self::UnderMaintenance => 'Under Maintenance',
@@ -37,6 +39,7 @@ enum ItemStatus: string
     {
         return match ($this) {
             self::Available => 'green',
+            self::Received => 'amber',
             self::Assigned => 'blue',
             self::UnderMaintenance => 'amber',
             self::Damaged => 'red',

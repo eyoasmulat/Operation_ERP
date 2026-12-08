@@ -9,7 +9,6 @@ use App\Http\Requests\Inventory\IssueMaterialRequestRequest;
 use App\Http\Requests\Inventory\StoreMaterialRequestRequest;
 use App\Models\InventoryItem;
 use App\Models\InventoryMaterialRequest;
-use App\Models\InventoryWarehouse;
 use App\Models\OrganizationalUnit;
 use App\Services\Inventory\Exceptions\InsufficientStockException;
 use App\Services\Inventory\MaterialRequestService;
@@ -37,7 +36,6 @@ class MaterialRequestController extends Controller
         Gate::authorize('inventory.requests_view');
 
         return Inertia::render('inventory/material-requests/index', [
-            'warehouses' => $this->warehouseOptions(),
             'departments' => OrganizationalUnit::orderBy('name')->get(['id', 'name']),
             'items' => $this->itemOptions(),
             'stats' => [
@@ -59,7 +57,6 @@ class MaterialRequestController extends Controller
         Gate::authorize('inventory.requests_create');
 
         return Inertia::render('inventory/material-requests/create', [
-            'warehouses' => $this->warehouseOptions(),
             'departments' => OrganizationalUnit::orderBy('name')->get(['id', 'name']),
             'items' => $this->itemOptions(),
         ]);
@@ -74,7 +71,7 @@ class MaterialRequestController extends Controller
         $canCreate = $request->user()?->can('inventory.requests_create') ?? false;
 
         $query = InventoryMaterialRequest::query()
-            ->with(['requester:id,name', 'warehouse:id,code,name', 'department:id,name'])
+            ->with(['requester:id,name', 'department:id,name'])
             ->withCount('lines')
             ->latest('id');
 
@@ -82,15 +79,10 @@ class MaterialRequestController extends Controller
             $query->where('status', $request->string('status')->toString());
         }
 
-        if ($request->filled('warehouse_id')) {
-            $query->where('warehouse_id', $request->integer('warehouse_id'));
-        }
-
         return DataTables::eloquent($query)
             ->editColumn('request_no', fn (InventoryMaterialRequest $r): string => '<span class="font-mono text-xs font-semibold text-foreground">'.e($r->request_no).'</span>')
             ->addColumn('requester_name', fn (InventoryMaterialRequest $r): string => '<span class="text-sm text-foreground">'.e($r->requester?->name ?? '—').'</span>')
             ->addColumn('department_name', fn (InventoryMaterialRequest $r): string => '<span class="text-xs text-muted-foreground">'.e($r->department?->name ?? '—').'</span>')
-            ->addColumn('warehouse_name', fn (InventoryMaterialRequest $r): string => '<span class="text-xs text-muted-foreground">'.e($r->warehouse?->name ?? '—').'</span>')
             ->editColumn('required_date', fn (InventoryMaterialRequest $r): string => '<span class="font-mono text-xs text-muted-foreground">'.e($r->required_date?->toDateString() ?? '—').'</span>')
             ->editColumn('lines_count', fn (InventoryMaterialRequest $r): string => '<span class="font-mono text-xs font-semibold">'.e((string) ($r->lines_count ?? 0)).'</span>')
             ->addColumn('status_badge', fn (InventoryMaterialRequest $r): string => DataTableHtml::badge($r->status->label(), $r->status->badge()))
@@ -111,8 +103,8 @@ class MaterialRequestController extends Controller
 
                 return '<div class="flex flex-wrap gap-1 justify-end">'.$btns.'</div>';
             })
-            ->rawColumns(['request_no', 'requester_name', 'department_name', 'warehouse_name', 'required_date', 'lines_count', 'status_badge', 'actions'])
-            ->only(['request_no', 'requester_name', 'department_name', 'warehouse_name', 'required_date', 'lines_count', 'status_badge', 'actions'])
+            ->rawColumns(['request_no', 'requester_name', 'department_name', 'required_date', 'lines_count', 'status_badge', 'actions'])
+            ->only(['request_no', 'requester_name', 'department_name', 'required_date', 'lines_count', 'status_badge', 'actions'])
             ->toJson();
     }
 
@@ -127,7 +119,6 @@ class MaterialRequestController extends Controller
             $materialRequest = $this->materialRequestService->create(
                 $user,
                 [
-                    'warehouse_id' => (int) $validated['warehouse_id'],
                     'department_id' => isset($validated['department_id']) ? (int) $validated['department_id'] : null,
                     'required_date' => $validated['required_date'] ?? null,
                     'purpose' => $validated['purpose'] ?? null,
@@ -154,7 +145,7 @@ class MaterialRequestController extends Controller
 
         return response()->json([
             'message' => $message,
-            'request' => $this->serializeRequest($materialRequest->load(['requester', 'warehouse', 'department', 'lines'])),
+            'request' => $this->serializeRequest($materialRequest->load(['requester', 'department', 'lines'])),
         ], HttpResponse::HTTP_CREATED);
     }
 
@@ -165,7 +156,6 @@ class MaterialRequestController extends Controller
         return response()->json([
             'request' => $this->serializeRequest($materialRequest->load([
                 'requester:id,name',
-                'warehouse:id,code,name',
                 'department:id,name',
                 'approver:id,name',
                 'lines.item:id,code,name,unit',
@@ -188,7 +178,7 @@ class MaterialRequestController extends Controller
 
         return response()->json([
             'message' => "Material request [{$materialRequest->request_no}] submitted for approval.",
-            'request' => $this->serializeRequest($materialRequest->load(['requester', 'warehouse', 'department', 'lines.item'])),
+            'request' => $this->serializeRequest($materialRequest->load(['requester', 'department', 'lines.item'])),
         ]);
     }
 
@@ -211,7 +201,7 @@ class MaterialRequestController extends Controller
             'message' => $validated['action'] === 'reject'
                 ? "Material request [{$materialRequest->request_no}] rejected."
                 : "Material request [{$materialRequest->request_no}] approved.",
-            'request' => $this->serializeRequest($materialRequest->load(['requester', 'warehouse', 'department', 'approver', 'lines.item'])),
+            'request' => $this->serializeRequest($materialRequest->load(['requester', 'department', 'approver', 'lines.item'])),
         ]);
     }
 
@@ -233,7 +223,7 @@ class MaterialRequestController extends Controller
 
         return response()->json([
             'message' => "Materials issued for request [{$materialRequest->request_no}].",
-            'request' => $this->serializeRequest($materialRequest->load(['requester', 'warehouse', 'department', 'lines.item'])),
+            'request' => $this->serializeRequest($materialRequest->load(['requester', 'department', 'lines.item'])),
         ]);
     }
 
@@ -242,7 +232,6 @@ class MaterialRequestController extends Controller
         $query = InventoryMaterialRequest::query()
             ->with([
                 'requester:id,name',
-                'warehouse:id,code,name',
                 'department:id,name',
                 'approver:id,name',
             ])
@@ -253,27 +242,14 @@ class MaterialRequestController extends Controller
             $query->where('status', $request->string('status')->toString());
         }
 
-        if ($request->filled('warehouse_id')) {
-            $query->where('warehouse_id', $request->integer('warehouse_id'));
-        }
-
         return $query;
-    }
-
-    /** @return Collection<int, InventoryWarehouse> */
-    private function warehouseOptions(): Collection
-    {
-        return InventoryWarehouse::query()
-            ->where('is_active', true)
-            ->orderBy('name')
-            ->get(['id', 'code', 'name']);
     }
 
     /** @return Collection<int, InventoryItem> */
     private function itemOptions(): Collection
     {
         return InventoryItem::query()
-            ->with('category:id,name,code,track_individually')
+            ->with('category:id,name,code')
             ->orderBy('name')
             ->get(['id', 'code', 'name', 'category_id', 'warehouse_id', 'quantity', 'unit']);
     }
@@ -295,7 +271,6 @@ class MaterialRequestController extends Controller
             'created_at' => $request->created_at?->toDateString(),
             'requester' => $request->requester?->name ?? '-',
             'department' => $request->department?->name ?? '-',
-            'warehouse' => $request->warehouse?->name ?? '-',
             'required_date' => $request->required_date?->toDateString(),
             'purpose' => $request->purpose,
             'notes' => $request->notes,

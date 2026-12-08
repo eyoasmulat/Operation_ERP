@@ -14,7 +14,7 @@ export type InventoryCatalogOption = {
     available_quantity: number;
     reorder_level: number;
     max_stock_level: number | null;
-    track_individually: boolean;
+    tracking_mode: 'quantity' | 'serial_number';
 };
 
 export type WarehouseOption = {

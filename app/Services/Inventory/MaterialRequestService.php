@@ -27,7 +27,7 @@ class MaterialRequestService
     ) {}
 
     /**
-     * @param  array{warehouse_id: int, department_id?: int|null, required_date?: string|null, purpose?: string|null, notes?: string|null}  $attributes
+     * @param  array{department_id?: int|null, required_date?: string|null, purpose?: string|null, notes?: string|null}  $attributes
      * @param  list<array{item_id: int, quantity: string|float, notes?: string|null}>  $lines
      */
     public function create(User $requester, array $attributes, array $lines): InventoryMaterialRequest
@@ -41,7 +41,6 @@ class MaterialRequestService
                 'request_no' => $this->idSequenceService->next('inventory_request'),
                 'requester_id' => $requester->id,
                 'department_id' => $attributes['department_id'] ?? null,
-                'warehouse_id' => $attributes['warehouse_id'],
                 'required_date' => $attributes['required_date'] ?? null,
                 'purpose' => $attributes['purpose'] ?? null,
                 'status' => RequestStatus::Draft,

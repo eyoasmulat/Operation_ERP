@@ -18,12 +18,15 @@ class ProcurementReceipt extends Model
         'received_by_user_id',
         'delivery_note_reference',
         'notes',
+        'stocked_in_at',
+        'stocked_in_by_user_id',
     ];
 
     protected function casts(): array
     {
         return [
             'received_date' => 'date',
+            'stocked_in_at' => 'datetime',
         ];
     }
 
@@ -35,6 +38,11 @@ class ProcurementReceipt extends Model
     public function receiver(): BelongsTo
     {
         return $this->belongsTo(User::class, 'received_by_user_id');
+    }
+
+    public function stockInUser(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'stocked_in_by_user_id');
     }
 
     public function items(): HasMany

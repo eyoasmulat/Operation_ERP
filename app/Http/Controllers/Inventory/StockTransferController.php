@@ -251,7 +251,7 @@ class StockTransferController extends Controller
     private function itemOptions(): Collection
     {
         return InventoryItem::query()
-            ->with('category:id,name,code,track_individually')
+            ->with('category:id,name,code')
             ->orderBy('name')
             ->get(['id', 'code', 'name', 'category_id', 'warehouse_id', 'quantity', 'unit']);
     }

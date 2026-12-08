@@ -24,6 +24,10 @@ type AvailableItem = {
     category: string;
     warehouse_id: number;
     warehouse: string;
+    tracking_mode: string;
+    available_quantity: string;
+    unit: string;
+    serial_units: Array<{ id: number; asset_tag: string; serial_number: string | null }>;
 };
 
 type PageProps = {
@@ -35,6 +39,8 @@ type PageProps = {
 type FormData = {
     warehouse_id: string;
     item_id: string;
+    inventory_serial_id: string;
+    quantity_assigned: string;
     employee_id: string;
     assigned_at: string;
     expected_return_at: string;
@@ -56,6 +62,8 @@ export default function AssignmentCreate() {
     const form = useForm<FormData>({
         warehouse_id: '',
         item_id: '',
+        inventory_serial_id: '',
+        quantity_assigned: '',
         employee_id: '',
         assigned_at: '',
         expected_return_at: '',
@@ -66,10 +74,13 @@ export default function AssignmentCreate() {
     const warehouseItems = form.data.warehouse_id
         ? available_items.filter((item) => String(item.warehouse_id) === form.data.warehouse_id)
         : [];
+    const selectedItem = warehouseItems.find((item) => String(item.id) === form.data.item_id);
 
     function changeWarehouse(warehouseId: string): void {
         form.setData('warehouse_id', warehouseId);
         form.setData('item_id', '');
+        form.setData('inventory_serial_id', '');
+        form.setData('quantity_assigned', '');
         form.clearErrors('item_id');
     }
 
@@ -83,7 +94,7 @@ export default function AssignmentCreate() {
             <FormPage
                 breadcrumbs={[{ label: 'Inventory' }, { label: 'Assignments', href: '/inventory/assignments' }, { label: 'Assign item' }]}
                 title="Assign Inventory Item"
-                description="Record custody of an individually tracked item, its condition at handover, and the expected return date."
+                description="Assign serialized units or a quantity from available stock, and record who takes custody."
                 onSubmit={submit}
                 errors={form.errors}
                 cancelHref="/inventory/assignments"
@@ -91,7 +102,7 @@ export default function AssignmentCreate() {
                 processing={form.processing}
             >
                 <Notice>
-                    Choose the warehouse first. Only individually tracked items available in that warehouse and not currently assigned can be selected.
+                    Choose a warehouse and item. Quantity tracked items can be assigned up to their available stock; serialized items require selecting an available unit.
                 </Notice>
 
                 <FormSection title="Assignment" description="Choose the warehouse, the item, and the employee taking custody." icon={<Warehouse className="size-4" />}>
@@ -124,7 +135,11 @@ export default function AssignmentCreate() {
                                 id="item_id"
                                 className={selectClass}
                                 value={form.data.item_id}
-                                onChange={(event) => form.setData('item_id', event.target.value)}
+                                onChange={(event) => {
+                                    form.setData('item_id', event.target.value);
+                                    form.setData('inventory_serial_id', '');
+                                    form.setData('quantity_assigned', '');
+                                }}
                                 disabled={!form.data.warehouse_id || form.processing}
                             >
                                 <option value="">
@@ -133,6 +148,7 @@ export default function AssignmentCreate() {
                                 {warehouseItems.map((item) => (
                                     <option key={item.id} value={item.id}>
                                         {item.code} — {item.name} ({item.category})
+                                        {item.tracking_mode === 'quantity' ? ` · ${item.available_quantity} ${item.unit} available` : ''}
                                     </option>
                                 ))}
                             </select>
@@ -140,6 +156,39 @@ export default function AssignmentCreate() {
                                 <p className="mt-1 text-xs text-muted-foreground">No available items in this warehouse.</p>
                             )}
                         </Field>
+
+                        {selectedItem?.tracking_mode === 'serial_number' && (
+                            <Field label="Available unit" htmlFor="inventory_serial_id" required error={form.errors.inventory_serial_id} hint="Asset Tag and manufacturer serial identify the exact device.">
+                                <select id="inventory_serial_id" className={selectClass} value={form.data.inventory_serial_id} onChange={(event) => form.setData('inventory_serial_id', event.target.value)} disabled={form.processing}>
+                                    <option value="">Select a received unit</option>
+                                    {selectedItem.serial_units.map((serial) => <option key={serial.id} value={serial.id}>{serial.asset_tag}{serial.serial_number ? ` — ${serial.serial_number}` : ' — Serial number unavailable'}</option>)}
+                                </select>
+                                {selectedItem.serial_units.length === 0 && <p className="mt-1 text-xs text-muted-foreground">No available received units for this item.</p>}
+                            </Field>
+                        )}
+
+                        {selectedItem?.tracking_mode === 'quantity' && (
+                            <Field
+                                label={`Quantity to assign (${selectedItem.unit})`}
+                                htmlFor="quantity_assigned"
+                                required
+                                error={form.errors.quantity_assigned}
+                                hint={`${selectedItem.available_quantity} ${selectedItem.unit} currently available.`}
+                            >
+                                <input
+                                    id="quantity_assigned"
+                                    type="number"
+                                    min="0.0001"
+                                    max={selectedItem.available_quantity}
+                                    step="0.0001"
+                                    className={inputClass}
+                                    value={form.data.quantity_assigned}
+                                    onChange={(event) => form.setData('quantity_assigned', event.target.value)}
+                                    disabled={form.processing}
+                                    required
+                                />
+                            </Field>
+                        )}
 
                         <Field label="Employee" htmlFor="employee_id" required error={form.errors.employee_id}>
                             <select

@@ -18,10 +18,8 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 /**
  * The single inventory entity.
  *
- * A row represents the stock of one product in one warehouse. Individually
- * managed categories create one row per physical unit (quantity = 1); all rows
- * of the same product share a {@see $product_key} so transfers can find or
- * create the destination row.
+ * A row represents one catalog product in one warehouse. Serialized physical
+ * units are stored separately and share this item's {@see $product_key}.
  */
 #[Fillable([
     'code',
@@ -33,6 +31,8 @@ use Illuminate\Database\Eloquent\SoftDeletes;
     'material_type_id',
     'warehouse_id',
     'unit',
+    'tracking_mode',
+    'expected_quantity',
     'quantity',
     'reserved_quantity',
     'reorder_level',
@@ -137,7 +137,7 @@ class InventoryItem extends Model
 
     public function isIndividuallyTracked(): bool
     {
-        return (bool) $this->category?->track_individually;
+        return ($this->tracking_mode ?? 'quantity') === 'serial_number';
     }
 
     public function isQuantityBased(): bool
@@ -178,6 +178,11 @@ class InventoryItem extends Model
     public function assignments(): HasMany
     {
         return $this->hasMany(InventoryAssignment::class, 'item_id')->latest('assigned_at');
+    }
+
+    public function serials(): HasMany
+    {
+        return $this->hasMany(InventorySerial::class, 'item_id');
     }
 
     public function activeAssignment(): HasOne

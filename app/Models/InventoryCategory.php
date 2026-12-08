@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
-#[Fillable(['name', 'code', 'track_individually', 'description', 'is_active'])]
+#[Fillable(['name', 'code', 'description', 'is_active'])]
 class InventoryCategory extends Model
 {
     use Audited, HasFactory, SoftDeletes;
@@ -28,7 +28,6 @@ class InventoryCategory extends Model
     protected function casts(): array
     {
         return [
-            'track_individually' => 'boolean',
             'is_active' => 'boolean',
         ];
     }
@@ -36,10 +35,5 @@ class InventoryCategory extends Model
     public function items(): HasMany
     {
         return $this->hasMany(InventoryItem::class, 'category_id');
-    }
-
-    public function isIndividuallyTracked(): bool
-    {
-        return $this->track_individually;
     }
 }

@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { Link, usePage } from '@inertiajs/react';
 import { Plus } from 'lucide-react';
 import AccessShell from '@/components/access/access-shell';
-import { SearchableSelect } from '@/components/common/searchable-select';
 import YajraTable, { type YajraColumn } from '@/components/common/yajra-table';
 import { Button } from '@/components/shadcn/button';
 import { Card, CardContent } from '@/components/shadcn/card';
@@ -17,8 +16,6 @@ import {
 import { InventoryRequestError, inventoryFetch } from '@/lib/inventory-request';
 
 type Stat = { label: string; value: number };
-type WarehouseOption = { id: number; code: string; name: string };
-
 type RequestLine = {
     id: number;
     item: string;
@@ -32,7 +29,6 @@ type RequestDetail = {
     request_no: string;
     requester: string;
     department: string;
-    warehouse: string;
     required_date: string | null;
     purpose: string | null;
     status: string;
@@ -42,7 +38,6 @@ type RequestDetail = {
 
 type PageProps = {
     stats: Stat[];
-    warehouses: WarehouseOption[];
     can: { create: boolean; approve: boolean; issue: boolean };
 };
 
@@ -53,7 +48,6 @@ const columns: YajraColumn[] = [
     { data: 'request_no', title: 'Request No.' },
     { data: 'requester_name', title: 'Requester', orderable: false, searchable: false },
     { data: 'department_name', title: 'Department', orderable: false, searchable: false },
-    { data: 'warehouse_name', title: 'Warehouse', orderable: false, searchable: false },
     { data: 'required_date', title: 'Required Date' },
     { data: 'lines_count', title: 'Lines', className: 'text-right', orderable: false, searchable: false },
     { data: 'status_badge', title: 'Status', orderable: false, searchable: false },
@@ -61,14 +55,11 @@ const columns: YajraColumn[] = [
 ];
 
 export default function InventoryMaterialRequestsIndex() {
-    const { stats, warehouses, can } = usePage<PageProps>().props;
-    const [warehouseId, setWarehouseId] = useState('');
+    const { stats, can } = usePage<PageProps>().props;
     const [reloadKey, setReloadKey] = useState(0);
     const [viewItem, setViewItem] = useState<RequestDetail | null>(null);
     const [isViewOpen, setIsViewOpen] = useState(false);
     const [failure, setFailure] = useState<string | null>(null);
-
-    const params = warehouseId ? { warehouse_id: warehouseId } : {};
 
     const handleAction = async (action: string, dataset: DOMStringMap) => {
         setFailure(null);
@@ -170,22 +161,8 @@ export default function InventoryMaterialRequestsIndex() {
 
             {failure && <p className="mb-4 text-sm font-semibold text-destructive">{failure}</p>}
 
-            {/* Warehouse filter */}
-            <div className="mb-4 flex flex-wrap items-center gap-3">
-                <div className="w-64">
-                    <SearchableSelect
-                        options={warehouses.map((w) => ({ value: String(w.id), label: `${w.name} (${w.code})` }))}
-                        value={warehouseId}
-                        onChange={setWarehouseId}
-                        placeholder="All warehouses"
-                        clearable
-                    />
-                </div>
-            </div>
-
             <YajraTable
                 ajaxUrl="/inventory/material-requests/data"
-                params={params}
                 columns={columns}
                 order={[0, 'desc']}
                 pageLength={25}
@@ -201,7 +178,7 @@ export default function InventoryMaterialRequestsIndex() {
                     <DialogHeader>
                         <DialogTitle>{viewItem?.request_no ?? 'Request Details'}</DialogTitle>
                         <DialogDescription>
-                            {viewItem?.requester} · {viewItem?.warehouse} · {viewItem?.status_label}
+                            {viewItem?.requester} · {viewItem?.status_label}
                         </DialogDescription>
                     </DialogHeader>
                     {viewItem?.purpose && <p className="text-sm text-muted-foreground">{viewItem.purpose}</p>}

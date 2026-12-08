@@ -2,8 +2,10 @@
 
 namespace App\Services\Inventory;
 
+use App\Enums\ItemStatus;
 use App\Enums\MovementType;
 use App\Models\InventoryItem;
+use App\Models\InventorySerial;
 use App\Models\InventoryStockMovement;
 use App\Models\User;
 use App\Services\IdSequenceService;
@@ -36,6 +38,10 @@ class StockMovementService
         ?CarbonInterface $movedAt = null,
         ?string $reason = null
     ): InventoryStockMovement {
+        if ($item->tracking_mode === 'serial_number' && $reason !== 'Goods Receipt') {
+            throw new InvalidArgumentException('Serial tracked stock must be added through a posted Goods Receipt Note.');
+        }
+
         $qty = $this->absolute($quantity);
 
         if (bccomp($qty, '0', self::SCALE) <= 0) {
@@ -52,7 +58,8 @@ class StockMovementService
         ?string $reference = null,
         ?string $notes = null,
         ?CarbonInterface $movedAt = null,
-        ?string $reason = null
+        ?string $reason = null,
+        ?int $serialId = null
     ): InventoryStockMovement {
         $qty = $this->absolute($quantity);
 
@@ -60,7 +67,55 @@ class StockMovementService
             throw new InvalidArgumentException('Issue quantity must be greater than zero.');
         }
 
-        return $this->apply($item, MovementType::Issue, '-'.$qty, $performer, $reference, $notes, $movedAt, '0', $reason ?? 'Issue');
+        return $this->apply($item, MovementType::Issue, '-'.$qty, $performer, $reference, $notes, $movedAt, '0', $reason ?? 'Issue', $serialId);
+    }
+
+    public function stockOutSerial(
+        InventoryItem $item,
+        int $serialId,
+        bool $isDisposal,
+        ItemStatus $finalStatus,
+        ?User $performer,
+        ?string $reference,
+        ?string $notes,
+        ?CarbonInterface $movedAt,
+        string $reason,
+    ): InventoryStockMovement {
+        if (! in_array($finalStatus, [ItemStatus::Assigned, ItemStatus::Damaged, ItemStatus::Retired, ItemStatus::Disposed], true)) {
+            throw new InvalidArgumentException('The selected stock-out status is invalid.');
+        }
+
+        return DB::transaction(function () use ($item, $serialId, $isDisposal, $finalStatus, $performer, $reference, $notes, $movedAt, $reason): InventoryStockMovement {
+            $lockedItem = $this->lockItem($item);
+            if (! $lockedItem->isIndividuallyTracked()) {
+                throw new InvalidArgumentException('Select an item that is tracked by asset tag.');
+            }
+
+            $serial = InventorySerial::query()->whereKey($serialId)->lockForUpdate()->firstOrFail();
+            if ((int) $serial->item_id !== (int) $lockedItem->id
+                || (int) $serial->warehouse_id !== (int) $lockedItem->warehouse_id
+                || $serial->status !== ItemStatus::Available) {
+                throw new InvalidArgumentException('The selected Asset Tag is no longer available for this item.');
+            }
+
+            $movement = $this->apply(
+                $lockedItem,
+                $isDisposal ? MovementType::Disposal : MovementType::Issue,
+                '-1.0000',
+                $performer,
+                $reference,
+                $notes,
+                $movedAt,
+                '0',
+                $reason,
+                $serial->id,
+            );
+
+            $serial->status = $finalStatus;
+            $serial->save();
+
+            return $movement;
+        });
     }
 
     /**
@@ -172,11 +227,12 @@ class StockMovementService
         ?User $performer = null,
         ?string $reference = null,
         ?string $notes = null,
-        ?CarbonInterface $movedAt = null
+        ?CarbonInterface $movedAt = null,
+        ?int $serialId = null
     ): InventoryStockMovement {
         $qty = $this->absolute($quantity);
 
-        return $this->apply($item, MovementType::Disposal, '-'.$qty, $performer, $reference, $notes, $movedAt, '0', 'Disposal');
+        return $this->apply($item, MovementType::Disposal, '-'.$qty, $performer, $reference, $notes, $movedAt, '0', 'Disposal', $serialId);
     }
 
     /**
@@ -234,7 +290,8 @@ class StockMovementService
         ?string $notes,
         ?CarbonInterface $movedAt,
         string $reservationDelta = '0',
-        ?string $reason = null
+        ?string $reason = null,
+        ?int $serialId = null
     ): InventoryStockMovement {
         return DB::transaction(function () use (
             $item,
@@ -245,7 +302,8 @@ class StockMovementService
             $notes,
             $movedAt,
             $reservationDelta,
-            $reason
+            $reason,
+            $serialId,
         ): InventoryStockMovement {
             $locked = $this->lockItem($item);
             $previousAvailable = bcsub((string) $locked->quantity, (string) $locked->reserved_quantity, self::SCALE);
@@ -280,6 +338,7 @@ class StockMovementService
             $movement = InventoryStockMovement::create([
                 'movement_no' => $this->generateMovementNumber($movedAt),
                 'item_id' => $locked->id,
+                'serial_id' => $serialId,
                 'warehouse_id' => $locked->warehouse_id,
                 'type' => $type,
                 'reason' => $reason,

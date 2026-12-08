@@ -10,7 +10,6 @@ type Category = {
     id: number;
     name: string;
     code: string;
-    track_individually: boolean;
 };
 
 type WarehouseOption = {
@@ -32,6 +31,7 @@ type FormData = {
     material_type_id: string;
     warehouse_id: string;
     unit: string;
+    tracking_mode: 'quantity' | 'serial_number';
     quantity: string;
     reorder_level: string;
     expiry_date: string;
@@ -50,6 +50,7 @@ export default function InventoryItemCreate() {
         material_type_id: '',
         warehouse_id: '',
         unit: units[0] ?? 'pcs',
+        tracking_mode: 'quantity',
         quantity: '1',
         reorder_level: '0',
         expiry_date: '',
@@ -58,8 +59,6 @@ export default function InventoryItemCreate() {
         image: null,
         document: null,
     });
-
-    const selectedCategory = categories.find((category) => String(category.id) === form.data.category_id);
 
     function submit(event: FormEvent<HTMLFormElement>): void {
         event.preventDefault();
@@ -111,7 +110,7 @@ export default function InventoryItemCreate() {
                             htmlFor="category_id"
                             required
                             error={form.errors.category_id}
-                            hint={selectedCategory?.track_individually ? 'Individual category: one item row is created per unit.' : 'Quantity category: one item row holds the full quantity.'}
+                            hint="The category classifies the item; tracking mode below controls how stock is recorded."
                         >
                             <select
                                 id="category_id"
@@ -122,9 +121,16 @@ export default function InventoryItemCreate() {
                                 <option value="">Select a category</option>
                                 {categories.map((category) => (
                                     <option key={category.id} value={category.id}>
-                                        {category.name} ({category.code}) — {category.track_individually ? 'Individual' : 'Quantity'}
+                                        {category.name} ({category.code})
                                     </option>
                                 ))}
+                            </select>
+                        </Field>
+
+                        <Field label="Tracking mode" htmlFor="tracking_mode" required error={form.errors.tracking_mode} hint="Physical stock is recorded only when a GRN is posted.">
+                            <select id="tracking_mode" className={selectClass} value={form.data.tracking_mode} onChange={(event) => form.setData('tracking_mode', event.target.value as FormData['tracking_mode'])}>
+                                <option value="quantity">Quantity Tracking</option>
+                                <option value="serial_number">Serial Number Tracking</option>
                             </select>
                         </Field>
 
@@ -173,10 +179,10 @@ export default function InventoryItemCreate() {
                     </Field>
                 </FormSection>
 
-                <FormSection title="Stock details" description="Opening quantity and replenishment threshold for this warehouse." icon={<Boxes className="size-4" />}>
+                <FormSection title="Stock details" description="Expected quantity and replenishment threshold. On-hand stock changes only through inventory transactions." icon={<Boxes className="size-4" />}>
                     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                         <Field
-                            label={selectedCategory?.track_individually ? 'Number of individual items' : 'Quantity'}
+                            label="Expected quantity"
                             htmlFor="quantity"
                             required
                             error={form.errors.quantity}
@@ -184,8 +190,8 @@ export default function InventoryItemCreate() {
                             <input
                                 id="quantity"
                                 type="number"
-                                min={selectedCategory?.track_individually ? 1 : 0}
-                                step={selectedCategory?.track_individually ? 1 : 'any'}
+                                min="0"
+                                step={form.data.tracking_mode === 'serial_number' ? 1 : 'any'}
                                 className={inputClass}
                                 value={form.data.quantity}
                                 onChange={(event) => form.setData('quantity', event.target.value)}
@@ -262,7 +268,7 @@ export default function InventoryItemCreate() {
                 </FormSection>
 
                 <Notice>
-                    <Warehouse className="mr-1 inline size-3.5" aria-hidden="true" /> One record is created per warehouse. Use Stock Transfers to move stock between warehouses.
+                    <Warehouse className="mr-1 inline size-3.5" aria-hidden="true" /> One catalog definition is created. No stock or physical serial records are created until receiving.
                 </Notice>
             </FormPage>
         </AccessShell>
