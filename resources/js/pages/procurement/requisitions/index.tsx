@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link, usePage } from '@inertiajs/react';
-import { Plus } from 'lucide-react';
+import { PackagePlus, Plus } from 'lucide-react';
 import AccessShell from '@/components/access/access-shell';
 import YajraTable, { type YajraColumn } from '@/components/common/yajra-table';
 import CalendarModeToggle from '@/components/finance/calendar-mode-toggle';

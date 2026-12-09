@@ -24,6 +24,7 @@ use App\Services\Inventory\AssignmentService;
 use App\Services\Procurement\ProcurementRequisitionService;
 use Database\Seeders\FinanceFoundationSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Concerns\InteractsWithAccessControl;
 use Tests\TestCase;
 
@@ -689,5 +690,77 @@ class ProcurementWorkflowTest extends TestCase
             ->assertOk()
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.id', $doc->id);
+    }
+
+    public function test_requisition_pages_expose_add_item_permission_and_prefill_returned_catalog_item(): void
+    {
+        $requesterOnly = $this->userWithPermissions([
+            'procurement_requisitions.view',
+            'procurement_requisitions.create',
+            'procurement_requisitions.update',
+        ]);
+        $requesterWithItemCreate = $this->userWithPermissions([
+            'procurement_requisitions.view',
+            'procurement_requisitions.create',
+            'procurement_requisitions.update',
+            'inventory.items_create',
+        ]);
+
+        $category = InventoryCategory::query()->create(['name' => 'Hardware', 'code' => 'HRDW']);
+        $warehouse = InventoryWarehouse::query()->create(['code' => 'WH-MAIN', 'name' => 'Main', 'location' => 'HQ']);
+        $item = InventoryItem::query()->create([
+            'name' => 'Laser Printer',
+            'category_id' => $category->id,
+            'warehouse_id' => $warehouse->id,
+            'unit' => 'pcs',
+            'tracking_mode' => 'serial_number',
+            'expected_quantity' => 2,
+            'quantity' => 0,
+        ]);
+
+        $this->actingAs($requesterOnly)
+            ->get('/procurement/requisitions')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page): Assert => $page
+                ->component('procurement/requisitions/index')
+                ->where('can.create', true)
+                ->where('can.create_inventory_item', false));
+
+        $this->actingAs($requesterWithItemCreate)
+            ->get('/procurement/requisitions')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page): Assert => $page
+                ->component('procurement/requisitions/index')
+                ->where('can.create_inventory_item', true));
+
+        $this->actingAs($requesterWithItemCreate)
+            ->get("/procurement/requisitions/create?inventory_item_id={$item->id}&line_index=1")
+            ->assertOk()
+            ->assertInertia(fn (Assert $page): Assert => $page
+                ->component('procurement/requisitions/form')
+                ->where('can_create_inventory_item', true)
+                ->where('prefill_line_index', 1)
+                ->where('prefill_item.inventory_item_id', $item->id)
+                ->where('prefill_item.description', 'Laser Printer')
+                ->where('inventory_items.0.id', $item->id));
+
+        $draft = ProcurementRequisition::query()->create([
+            'requisition_number' => 'PR-TEST-ITEM-01',
+            'title' => 'Office Printer Need',
+            'requested_by_user_id' => $requesterWithItemCreate->id,
+            'priority' => RequisitionPriority::Normal->value,
+            'currency' => 'ETB',
+            'status' => RequisitionStatus::Draft->value,
+            'estimated_total' => 0,
+        ]);
+
+        $this->actingAs($requesterWithItemCreate)
+            ->get("/procurement/requisitions/{$draft->id}/edit?inventory_item_id={$item->id}&line_index=0")
+            ->assertOk()
+            ->assertInertia(fn (Assert $page): Assert => $page
+                ->component('procurement/requisitions/form')
+                ->where('can_create_inventory_item', true)
+                ->where('prefill_line_index', 0)
+                ->where('prefill_item.inventory_item_id', $item->id));
     }
 }

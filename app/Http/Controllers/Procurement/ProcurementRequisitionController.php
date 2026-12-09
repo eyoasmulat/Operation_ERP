@@ -59,6 +59,7 @@ class ProcurementRequisitionController extends Controller
             ),
             'can' => [
                 'create' => $request->user()->can('create', ProcurementRequisition::class),
+                'create_inventory_item' => $request->user()?->can('create', InventoryItem::class) ?? false,
             ],
         ]);
     }
@@ -151,24 +152,11 @@ class ProcurementRequisitionController extends Controller
 
     public function create(Request $request): Response
     {
-        $prefillItem = null;
-        if ($request->filled('inventory_item_id')) {
-            $item = InventoryItem::query()->find($request->integer('inventory_item_id'));
-            if ($item !== null) {
-                $qty = max(1, (float) $request->query('quantity', 1));
-                $prefillItem = [
-                    'inventory_item_id' => $item->id,
-                    'description' => $item->name,
-                    'quantity' => $qty,
-                    'unit_of_measure' => $item->unit ?: 'pcs',
-                ];
-            }
-        }
-
         return Inertia::render('procurement/requisitions/form', [
             'requisition' => null,
-            'prefill_item' => $prefillItem,
-            ...$this->formOptions(),
+            'prefill_item' => $this->resolvePrefillItem($request),
+            'prefill_line_index' => $request->filled('line_index') ? max(0, $request->integer('line_index')) : null,
+            ...$this->formOptions($request),
         ]);
     }
 
@@ -181,7 +169,7 @@ class ProcurementRequisitionController extends Controller
             ->with('status', "Purchase requisition {$requisition->requisition_number} created as draft.");
     }
 
-    public function edit(ProcurementRequisition $requisition): Response
+    public function edit(Request $request, ProcurementRequisition $requisition): Response
     {
         $requisition->load('items.inventoryItem:id,code,name,unit');
 
@@ -208,8 +196,9 @@ class ProcurementRequisitionController extends Controller
                     'notes' => $item->notes ?? '',
                 ])->all(),
             ],
-            'prefill_item' => null,
-            ...$this->formOptions(),
+            'prefill_item' => $this->resolvePrefillItem($request),
+            'prefill_line_index' => $request->filled('line_index') ? max(0, $request->integer('line_index')) : null,
+            ...$this->formOptions($request),
         ]);
     }
 
@@ -378,11 +367,34 @@ class ProcurementRequisitionController extends Controller
     }
 
     /**
+     * @return array{inventory_item_id: int, description: string, quantity: float, unit_of_measure: string}|null
+     */
+    private function resolvePrefillItem(Request $request): ?array
+    {
+        if (! $request->filled('inventory_item_id')) {
+            return null;
+        }
+
+        $item = InventoryItem::query()->find($request->integer('inventory_item_id'));
+        if ($item === null) {
+            return null;
+        }
+
+        return [
+            'inventory_item_id' => $item->id,
+            'description' => $item->name,
+            'quantity' => max(1, (float) $request->query('quantity', 1)),
+            'unit_of_measure' => $item->unit ?: 'pcs',
+        ];
+    }
+
+    /**
      * @return array<string, mixed>
      */
-    private function formOptions(): array
+    private function formOptions(Request $request): array
     {
         return [
+            'can_create_inventory_item' => $request->user()?->can('create', InventoryItem::class) ?? false,
             'priority_options' => array_map(
                 fn (RequisitionPriority $p): array => ['value' => $p->value, 'label' => $p->label()],
                 RequisitionPriority::cases(),

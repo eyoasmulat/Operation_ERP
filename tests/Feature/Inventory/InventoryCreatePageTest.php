@@ -3,6 +3,7 @@
 namespace Tests\Feature\Inventory;
 
 use App\Models\InventoryCategory;
+use App\Models\InventoryItem;
 use App\Models\InventoryWarehouse;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -105,5 +106,76 @@ class InventoryCreatePageTest extends TestCase
             ->assertRedirect('/inventory/items');
 
         $this->assertDatabaseCount('inventory_items', 1);
+    }
+
+    public function test_item_create_page_accepts_safe_return_to_and_rejects_external_urls(): void
+    {
+        $user = $this->userWithPermissions(['inventory.items_create']);
+
+        $this->actingAs($user)
+            ->get('/inventory/items/create?return_to=/procurement/requisitions/create&line_index=1&name=Projector')
+            ->assertOk()
+            ->assertInertia(
+                fn (Assert $page): Assert => $page
+                    ->component('inventory/items/create')
+                    ->where('return_to', '/procurement/requisitions/create')
+                    ->where('line_index', 1)
+                    ->where('prefill_name', 'Projector')
+            );
+
+        $this->actingAs($user)
+            ->get('/inventory/items/create?return_to=https://evil.example/phish')
+            ->assertOk()
+            ->assertInertia(
+                fn (Assert $page): Assert => $page
+                    ->component('inventory/items/create')
+                    ->where('return_to', null)
+            );
+    }
+
+    public function test_inertia_item_submission_with_return_to_redirects_back_to_requisition_form(): void
+    {
+        $user = $this->userWithPermissions(['inventory.items_create']);
+        $category = InventoryCategory::create([
+            'name' => 'IT Equipment',
+            'code' => 'ITEQ',
+        ]);
+        $warehouse = InventoryWarehouse::create([
+            'code' => 'WH-IT',
+            'name' => 'IT Store',
+            'location' => 'Building B',
+        ]);
+
+        $response = $this->actingAs($user)
+            ->withHeader('X-Inertia', 'true')
+            ->post('/inventory/items', [
+                'name' => 'Epson Projector',
+                'category_id' => $category->id,
+                'warehouse_id' => $warehouse->id,
+                'unit' => 'pcs',
+                'quantity' => 2,
+                'tracking_mode' => 'serial_number',
+                'return_to' => '/procurement/requisitions/create',
+                'line_index' => 2,
+            ]);
+
+        $item = InventoryItem::query()->where('name', 'Epson Projector')->firstOrFail();
+
+        $response->assertRedirect("/procurement/requisitions/create?inventory_item_id={$item->id}&line_index=2");
+
+        // Unsafe return_to must fall back cleanly to the items index.
+        $this->actingAs($user)
+            ->withHeader('X-Inertia', 'true')
+            ->post('/inventory/items', [
+                'name' => 'HDMI Cable',
+                'category_id' => $category->id,
+                'warehouse_id' => $warehouse->id,
+                'unit' => 'pcs',
+                'quantity' => 5,
+                'tracking_mode' => 'quantity',
+                'return_to' => '//evil.example/steal',
+                'line_index' => 0,
+            ])
+            ->assertRedirect('/inventory/items');
     }
 }

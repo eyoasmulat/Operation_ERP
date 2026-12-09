@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useMemo, type KeyboardEvent } from 'react';
-import { ChevronDown, Search, X, Check } from 'lucide-react';
+import { ChevronDown, Search, X, Check, Plus } from 'lucide-react';
 import { Popover as PopoverPrimitive } from 'radix-ui';
 
 export type SearchableOption = {
@@ -27,6 +27,11 @@ type SearchableSelectProps = {
     icon?: React.ReactNode;
     onSearchChange?: (query: string) => void;
     loading?: boolean;
+    footerAction?: {
+        label: string;
+        onClick: (searchQuery: string) => void;
+        icon?: React.ReactNode;
+    };
 };
 
 type SearchableMultiSelectProps = {
@@ -64,6 +69,7 @@ export function SearchableSelect({
     icon,
     onSearchChange,
     loading = false,
+    footerAction,
 }: SearchableSelectProps) {
     const [isOpen, setIsOpen] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
@@ -239,7 +245,7 @@ export function SearchableSelect({
                         align={align}
                         sideOffset={4}
                         avoidCollisions={false}
-                        className="z-[9999] flex flex-col h-60 max-h-72 w-[var(--radix-popover-trigger-width)] min-w-[220px] max-w-[calc(100vw-2rem)] rounded-xl border border-border bg-popover text-popover-foreground shadow-2xl outline-none data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0"
+                        className={`z-[9999] flex flex-col ${footerAction ? 'h-72' : 'h-60'} max-h-72 w-[var(--radix-popover-trigger-width)] min-w-[220px] max-w-[calc(100vw-2rem)] rounded-xl border border-border bg-popover text-popover-foreground shadow-2xl outline-none data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0`}
                         onOpenAutoFocus={(e) => {
                             e.preventDefault();
                             searchInputRef.current?.focus();
@@ -272,7 +278,7 @@ export function SearchableSelect({
                         <ul
                             ref={listRef}
                             role="listbox"
-                            className="flex-1 overflow-y-auto p-1 text-sm focus:outline-none"
+                            className="flex-1 min-h-0 overflow-y-auto p-1 text-sm focus:outline-none"
                         >
                             {loading ? (
                                 <li className="py-4 text-center text-xs text-muted-foreground">
@@ -319,6 +325,30 @@ export function SearchableSelect({
                                 })
                             )}
                         </ul>
+
+                        {footerAction && (
+                            <div className="shrink-0 border-t border-border bg-muted/30 p-1.5">
+                                <button
+                                    type="button"
+                                    onMouseDown={(e) => {
+                                        e.preventDefault();
+                                    }}
+                                    onClick={() => {
+                                        const currentQuery = searchQuery.trim();
+                                        setIsOpen(false);
+                                        footerAction.onClick(currentQuery);
+                                    }}
+                                    className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs font-semibold text-primary transition-colors hover:bg-primary/10 focus:bg-primary/10 focus:outline-none"
+                                >
+                                    {footerAction.icon ?? <Plus className="h-3.5 w-3.5 shrink-0" />}
+                                    <span className="truncate">
+                                        {searchQuery.trim()
+                                            ? `${footerAction.label} "${searchQuery.trim()}"`
+                                            : footerAction.label}
+                                    </span>
+                                </button>
+                            </div>
+                        )}
                     </PopoverPrimitive.Content>
                 </PopoverPrimitive.Portal>
             </div>

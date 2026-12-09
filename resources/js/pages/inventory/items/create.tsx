@@ -23,6 +23,9 @@ type PageProps = {
     material_types: Array<{ id: number; name: string; description: string | null }>;
     warehouses: WarehouseOption[];
     units: string[];
+    return_to?: string | null;
+    line_index?: number | null;
+    prefill_name?: string;
 };
 
 type FormData = {
@@ -39,13 +42,23 @@ type FormData = {
     description: string;
     image: File | null;
     document: File | null;
+    return_to: string;
+    line_index: string;
 };
 
 export default function InventoryItemCreate() {
-    const { categories, material_types, warehouses, units } = usePage<PageProps>().props;
+    const {
+        categories,
+        material_types,
+        warehouses,
+        units,
+        return_to = null,
+        line_index = null,
+        prefill_name = '',
+    } = usePage<PageProps>().props;
 
     const form = useForm<FormData>({
-        name: '',
+        name: prefill_name ?? '',
         category_id: '',
         material_type_id: '',
         warehouse_id: '',
@@ -58,6 +71,8 @@ export default function InventoryItemCreate() {
         description: '',
         image: null,
         document: null,
+        return_to: return_to ?? '',
+        line_index: line_index !== null && line_index !== undefined ? String(line_index) : '',
     });
 
     function submit(event: FormEvent<HTMLFormElement>): void {
@@ -73,10 +88,15 @@ export default function InventoryItemCreate() {
                 description="Register a product in a warehouse. Item codes are generated automatically and cannot be changed later."
                 onSubmit={submit}
                 errors={form.errors}
-                cancelHref="/inventory/items"
+                cancelHref={return_to || '/inventory/items'}
                 submitLabel={form.processing ? 'Creating…' : 'Create item'}
                 processing={form.processing}
             >
+                {return_to && (
+                    <Notice>
+                        After creating this item, you will return directly to the Purchase Requisition page with the item ready in the catalog dropdown.
+                    </Notice>
+                )}
                 <Notice>
                     The item code is generated as <strong>AIT-&lt;CATEGORY CODE&gt;-&lt;6 digits&gt;</strong>. Choose the correct category before saving because the code is immutable.
                 </Notice>

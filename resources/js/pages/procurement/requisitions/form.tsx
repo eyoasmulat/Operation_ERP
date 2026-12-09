@@ -1,6 +1,6 @@
-import { type FormEvent } from 'react';
-import { useForm, usePage } from '@inertiajs/react';
-import { Plus, Trash2 } from 'lucide-react';
+import { type FormEvent, useEffect } from 'react';
+import { router, useForm, usePage } from '@inertiajs/react';
+import { PackagePlus, Plus, Trash2 } from 'lucide-react';
 import FormPage, { FormSection } from '@/components/common/form-page';
 import { SearchableSelect } from '@/components/common/searchable-select';
 import FinanceDateInput from '@/components/finance/finance-date-input';
@@ -67,6 +67,8 @@ type PrefillItem = {
 type PageProps = {
     requisition: ExistingRequisition | null;
     prefill_item?: PrefillItem;
+    prefill_line_index?: number | null;
+    can_create_inventory_item?: boolean;
     priority_options: PriorityOption[];
     unit_options: Option[];
     cost_center_options: Option[];
@@ -76,12 +78,83 @@ type PageProps = {
     inventory_items: InventoryItemOption[];
 };
 
+type RequisitionFormValues = {
+    title: string;
+    organizational_unit_id: string;
+    cost_center_id: string;
+    project_id: string;
+    preferred_vendor_id: string;
+    needed_by_date: string;
+    priority: string;
+    currency: string;
+    justification: string;
+    items: LineItem[];
+};
+
+const DRAFT_TTL_MS = 30 * 60 * 1000;
+
+const emptyLine = (): LineItem => ({
+    inventory_item_id: '',
+    description: '',
+    quantity: '1',
+    unit_of_measure: 'pcs',
+    estimated_unit_price: '',
+    expense_account_id: '',
+    notes: '',
+});
+
+function readRequisitionDraft(storageKey: string): RequisitionFormValues | null {
+    if (typeof window === 'undefined') {
+        return null;
+    }
+
+    try {
+        const raw = window.sessionStorage.getItem(storageKey);
+        if (!raw) {
+            return null;
+        }
+        const parsed = JSON.parse(raw) as { savedAt?: number; data?: RequisitionFormValues };
+        if (!parsed?.data || !parsed.savedAt || Date.now() - parsed.savedAt > DRAFT_TTL_MS) {
+            return null;
+        }
+        return Array.isArray(parsed.data.items) && parsed.data.items.length > 0 ? parsed.data : null;
+    } catch {
+        return null;
+    }
+}
+
+function saveRequisitionDraft(storageKey: string, data: RequisitionFormValues): void {
+    if (typeof window === 'undefined') {
+        return;
+    }
+
+    try {
+        window.sessionStorage.setItem(storageKey, JSON.stringify({ savedAt: Date.now(), data }));
+    } catch {
+        // Ignore storage quota errors
+    }
+}
+
+function clearRequisitionDraft(storageKey: string): void {
+    if (typeof window === 'undefined') {
+        return;
+    }
+
+    try {
+        window.sessionStorage.removeItem(storageKey);
+    } catch {
+        // Ignore storage access errors
+    }
+}
+
 const toSelectOptions = (list: Option[]) => list.map((o) => ({ value: String(o.id), label: o.label }));
 
 export default function ProcurementRequisitionForm() {
     const {
         requisition,
         prefill_item,
+        prefill_line_index = null,
+        can_create_inventory_item = false,
         priority_options,
         unit_options,
         cost_center_options,
@@ -92,35 +165,28 @@ export default function ProcurementRequisitionForm() {
     } = usePage<PageProps>().props;
 
     const isEditing = requisition !== null;
+    const storageKey = `ait:pr-form-draft:${isEditing && requisition ? requisition.id : 'create'}`;
     const inventorySelectOptions = inventory_items.map((item) => ({
         value: String(item.id),
         label: item.label,
         sublabel: `${item.warehouse_name} · On hand ${item.quantity} ${item.unit}`,
     }));
 
-    const form = useForm<{
-        title: string;
-        organizational_unit_id: string;
-        cost_center_id: string;
-        project_id: string;
-        preferred_vendor_id: string;
-        needed_by_date: string;
-        priority: string;
-        currency: string;
-        justification: string;
-        items: LineItem[];
-    }>({
-        title: requisition?.title ?? (prefill_item ? `Replenish ${prefill_item.description}` : ''),
-        organizational_unit_id: requisition?.organizational_unit_id ? String(requisition.organizational_unit_id) : '',
-        cost_center_id: requisition?.cost_center_id ? String(requisition.cost_center_id) : '',
-        project_id: requisition?.project_id ? String(requisition.project_id) : '',
-        preferred_vendor_id: requisition?.preferred_vendor_id ? String(requisition.preferred_vendor_id) : '',
-        needed_by_date: requisition?.needed_by_date ?? '',
-        priority: requisition?.priority ?? 'normal',
-        currency: requisition?.currency ?? 'ETB',
-        justification: requisition?.justification ?? '',
-        items: requisition
-            ? requisition.items.map((item) => ({
+    const isReplenishmentPrefill = !isEditing && Boolean(prefill_item) && prefill_line_index === null;
+    const savedDraft = isReplenishmentPrefill ? null : readRequisitionDraft(storageKey);
+
+    const baseInitialValues: RequisitionFormValues = requisition
+        ? {
+            title: requisition.title,
+            organizational_unit_id: requisition.organizational_unit_id ? String(requisition.organizational_unit_id) : '',
+            cost_center_id: requisition.cost_center_id ? String(requisition.cost_center_id) : '',
+            project_id: requisition.project_id ? String(requisition.project_id) : '',
+            preferred_vendor_id: requisition.preferred_vendor_id ? String(requisition.preferred_vendor_id) : '',
+            needed_by_date: requisition.needed_by_date ?? '',
+            priority: requisition.priority ?? 'normal',
+            currency: requisition.currency ?? 'ETB',
+            justification: requisition.justification ?? '',
+            items: requisition.items.map((item) => ({
                 inventory_item_id: item.inventory_item_id ? String(item.inventory_item_id) : '',
                 description: item.description,
                 quantity: String(item.quantity),
@@ -128,8 +194,19 @@ export default function ProcurementRequisitionForm() {
                 estimated_unit_price: String(item.estimated_unit_price),
                 expense_account_id: item.expense_account_id ? String(item.expense_account_id) : '',
                 notes: item.notes ?? '',
-            }))
-            : [
+            })),
+        }
+        : {
+            title: prefill_item && isReplenishmentPrefill ? `Replenish ${prefill_item.description}` : '',
+            organizational_unit_id: '',
+            cost_center_id: '',
+            project_id: '',
+            preferred_vendor_id: '',
+            needed_by_date: '',
+            priority: 'normal',
+            currency: 'ETB',
+            justification: '',
+            items: [
                 {
                     inventory_item_id: prefill_item ? String(prefill_item.inventory_item_id) : '',
                     description: prefill_item?.description ?? '',
@@ -140,21 +217,65 @@ export default function ProcurementRequisitionForm() {
                     notes: '',
                 },
             ],
-    });
+        };
+
+    const initialFormValues: RequisitionFormValues = (() => {
+        if (!savedDraft) {
+            return baseInitialValues;
+        }
+
+        if (!prefill_item) {
+            return savedDraft;
+        }
+
+        const nextItems = [...savedDraft.items];
+        const targetIdx = prefill_line_index !== null ? prefill_line_index : nextItems.length;
+        while (nextItems.length <= targetIdx) {
+            nextItems.push(emptyLine());
+        }
+        nextItems[targetIdx] = {
+            ...nextItems[targetIdx],
+            inventory_item_id: String(prefill_item.inventory_item_id),
+            description: prefill_item.description,
+            unit_of_measure: prefill_item.unit_of_measure || 'pcs',
+        };
+
+        return {
+            ...savedDraft,
+            items: nextItems,
+        };
+    })();
+
+    const form = useForm<RequisitionFormValues>(initialFormValues);
+
+    useEffect(() => {
+        clearRequisitionDraft(storageKey);
+    }, [storageKey]);
+
+    function goToCreateInventoryItem(lineIndex: number, initialName?: string) {
+        saveRequisitionDraft(storageKey, form.data);
+        const returnPath = isEditing && requisition
+            ? `/procurement/requisitions/${requisition.id}/edit`
+            : '/procurement/requisitions/create';
+        const query = new URLSearchParams({
+            return_to: returnPath,
+            line_index: String(lineIndex),
+        });
+        if (initialName && initialName.trim() !== '') {
+            query.set('name', initialName.trim());
+        }
+        router.visit(`/inventory/items/create?${query.toString()}`);
+    }
+
+    function nextAddItemLineIndex(): number {
+        const emptyIdx = form.data.items.findIndex(
+            (row) => !row.inventory_item_id && row.description.trim() === '',
+        );
+        return emptyIdx >= 0 ? emptyIdx : form.data.items.length;
+    }
 
     function addLine() {
-        form.setData('items', [
-            ...form.data.items,
-            {
-                inventory_item_id: '',
-                description: '',
-                quantity: '1',
-                unit_of_measure: 'pcs',
-                estimated_unit_price: '',
-                expense_account_id: '',
-                notes: '',
-            },
-        ]);
+        form.setData('items', [...form.data.items, emptyLine()]);
     }
 
     function selectCatalogItem(index: number, nextItemId: string) {
@@ -195,6 +316,7 @@ export default function ProcurementRequisitionForm() {
 
     function handleSubmit(e: FormEvent) {
         e.preventDefault();
+        clearRequisitionDraft(storageKey);
         if (isEditing && requisition) {
             form.put(`/procurement/requisitions/${requisition.id}`);
         } else {
@@ -331,6 +453,14 @@ export default function ProcurementRequisitionForm() {
                                             placeholder="Search item code or name..."
                                             searchPlaceholder="Search by code or name..."
                                             clearable
+                                            footerAction={
+                                                can_create_inventory_item
+                                                    ? {
+                                                        label: 'Add New Item',
+                                                        onClick: (query) => goToCreateInventoryItem(idx, query),
+                                                    }
+                                                    : undefined
+                                            }
                                         />
                                     </div>
 

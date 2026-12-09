@@ -58,15 +58,20 @@ class InventoryItemController extends Controller
         ]);
     }
 
-    public function create(): Response
+    public function create(Request $request): Response
     {
         Gate::authorize('create', InventoryItem::class);
+
+        $prefillName = $request->query('name');
 
         return Inertia::render('inventory/items/create', [
             'categories' => $this->categoryOptions(),
             'material_types' => $this->materialTypeOptions(),
             'warehouses' => $this->warehouseOptions(),
             'units' => $this->unitOptions(),
+            'return_to' => $this->safeReturnTo($request->query('return_to')),
+            'line_index' => $request->filled('line_index') ? max(0, $request->integer('line_index')) : null,
+            'prefill_name' => is_string($prefillName) ? Str::limit(trim($prefillName), 255, '') : '',
         ]);
     }
 
@@ -223,8 +228,16 @@ class InventoryItemController extends Controller
         });
 
         $message = "Item [{$item->code}] created successfully. Stock will increase when a receipt is posted.";
+        $returnTo = $this->safeReturnTo($validated['return_to'] ?? null);
+        $lineIndex = isset($validated['line_index']) ? max(0, (int) $validated['line_index']) : null;
 
         if ($request->header('X-Inertia')) {
+            if ($returnTo !== null) {
+                $targetUrl = $this->buildReturnUrl($returnTo, $item->id, $lineIndex);
+
+                return redirect($targetUrl)->with('success', $message);
+            }
+
             return redirect()->route('inventory.items.index')->with('success', $message);
         }
 
@@ -572,5 +585,46 @@ class InventoryItemController extends Controller
         if ($path !== null && Storage::disk($disk)->exists($path)) {
             Storage::disk($disk)->delete($path);
         }
+    }
+
+    /**
+     * Allow redirecting back only to safe internal module paths after item creation.
+     */
+    private function safeReturnTo(mixed $value): ?string
+    {
+        if (! is_string($value)) {
+            return null;
+        }
+
+        $trimmed = trim($value);
+        if ($trimmed === '' || str_starts_with($trimmed, '//') || str_contains($trimmed, '\\') || str_contains($trimmed, '://')) {
+            return null;
+        }
+
+        $path = parse_url($trimmed, PHP_URL_PATH);
+        if (! is_string($path) || ! str_starts_with($path, '/')) {
+            return null;
+        }
+
+        $allowed = str_starts_with($path, '/procurement/requisitions') || str_starts_with($path, '/inventory');
+
+        return $allowed ? $path : null;
+    }
+
+    private function buildReturnUrl(string $returnTo, int $itemId, ?int $lineIndex): string
+    {
+        $isRequisitionForm = $returnTo === '/procurement/requisitions/create'
+            || preg_match('#^/procurement/requisitions/\d+/edit$#', $returnTo) === 1;
+
+        if (! $isRequisitionForm) {
+            return $returnTo;
+        }
+
+        $query = ['inventory_item_id' => $itemId];
+        if ($lineIndex !== null) {
+            $query['line_index'] = $lineIndex;
+        }
+
+        return $returnTo.'?'.http_build_query($query);
     }
 }

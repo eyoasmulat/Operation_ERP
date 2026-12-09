@@ -53,6 +53,8 @@ class StoreInventoryItemRequest extends FormRequest
             'description' => ['nullable', 'string', 'max:1000'],
             'image' => ['nullable', 'image', 'mimes:jpeg,png,jpg,webp,gif', 'max:4096'],
             'document' => ['nullable', 'file', 'mimes:pdf,doc,docx,xls,xlsx,txt,csv,zip', 'max:10240'],
+            'return_to' => ['nullable', 'string', 'max:255'],
+            'line_index' => ['nullable', 'integer', 'min:0'],
         ];
     }
 

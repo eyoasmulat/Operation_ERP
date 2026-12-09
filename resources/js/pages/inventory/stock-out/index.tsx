@@ -37,9 +37,14 @@ export default function InventoryStockOutIndex() {
             breadcrumbs={[{ label: 'Inventory', href: '/inventory/items' }, { label: 'Stock Out' }]}
             actions={
                 can.create ? (
-                    <Button size="sm" variant="destructive" asChild>
+                    <Button
+                        size="sm"
+                        className="gap-2 bg-red-600 text-white hover:bg-blue-700 shadow-sm"
+                        asChild
+                    >
                         <Link href="/inventory/stock-out/create">
-                            <Plus className="size-4" /> New Stock Out
+                            <Plus className="size-4" />
+                            New Stock Out
                         </Link>
                     </Button>
                 ) : undefined
