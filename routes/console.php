@@ -26,9 +26,8 @@ use Illuminate\Support\Stringable;
  * The failure callback every entry registers: log the task, the exit code
  * and whatever the command printed before it died.
  *
- * The `Stringable $output` parameter is what makes the scheduler capture the
- * run's output (stdout and stderr) to storage/logs/schedule-*.log instead of
- * discarding it — the parameter's name and type are the signal Event::onFailure() keys on.
+ * The Stringable $output parameter is what makes the scheduler capture the
+ * run's output to storage/logs/schedule-*.log.
  */
 $failLoudly = static function (string $task): Closure {
     return static function (Event $event, Stringable $output) use ($task): void {
@@ -40,9 +39,7 @@ $failLoudly = static function (string $task): Closure {
     };
 };
 
-// CRM follow-ups: evaluates pending follow-ups and due reminders across
-// CRM leads, opportunities, and customers, dispatching reminders to assignees.
-// Hourly cadence ensures timely reminders without overwhelming email/notification queues.
+// CRM follow-ups: evaluates pending follow-ups and due reminders.
 Schedule::command('crm:dispatch-follow-ups')
     ->hourly()
     ->withoutOverlapping()
@@ -67,40 +64,41 @@ Schedule::command('crm:dispatch-checklist-reminders')
     ->onOneServer()
     ->onFailure($failLoudly('crm:dispatch-checklist-reminders'));
 
-// Recurring task generation: spawns new task instances for recurring schedules
-// due on the new calendar day. 01:00 execution ensures daily schedules are ready
-// before staff begin work while avoiding midnight maintenance window overlap.
+// Recurring task generation.
 Schedule::command('tasks:generate-recurring')
     ->dailyAt('01:00')
     ->withoutOverlapping()
     ->onOneServer()
     ->onFailure($failLoudly('tasks:generate-recurring'));
 
-// Ticket SLA checks: evaluates response and resolution deadlines across open
-// tickets, flags breaches, and triggers escalation notifications. 5-minute
-// cadence ensures SLA warnings and breaches are detected promptly.
+// Ticket SLA checks.
 Schedule::command('tickets:check-sla')
     ->everyFiveMinutes()
     ->withoutOverlapping()
     ->onOneServer()
     ->onFailure($failLoudly('tickets:check-sla'));
 
-// Auto-close resolved tickets: closes tickets that have stayed in resolved
-// status past the configured confirmation window without customer reopening.
+// Auto-close resolved tickets.
 Schedule::command('tickets:auto-close-resolved')
     ->dailyAt('01:30')
     ->withoutOverlapping()
     ->onOneServer()
     ->onFailure($failLoudly('tickets:auto-close-resolved'));
 
-// Workflow escalations: advances stale approval steps and escalates stuck
-// workflow tasks to designated backup approvers or managers. Hourly cadence
-// keeps processes moving without churning state transitions.
+// Workflow escalations.
 Schedule::command('workflow:process-escalations')
     ->hourly()
     ->withoutOverlapping()
     ->onOneServer()
     ->onFailure($failLoudly('workflow:process-escalations'));
+
+// Operations Monitoring SLA alerts: daily check for monitored projects/tasks stale
+// 3+ days and Operations questions unanswered for 24h+.
+Schedule::command('operations:check-monitoring-slas')
+    ->dailyAt('08:00')
+    ->withoutOverlapping()
+    ->onOneServer()
+    ->onFailure($failLoudly('operations:check-monitoring-slas'));
 
 // System notification reminders: dispatches scheduled user reminders and
 // notification alerts that have reached their trigger time. 15-minute cadence
@@ -111,18 +109,14 @@ Schedule::command('notifications:dispatch-reminders')
     ->onOneServer()
     ->onFailure($failLoudly('notifications:dispatch-reminders'));
 
-// Security & audit alert evaluations: analyzes audit logs against defined alert
-// rules (e.g. brute force logins, privilege escalations, suspicious exports).
-// 5-minute cadence minimizes detection lag for security anomalies.
+// Security and audit alert evaluations.
 Schedule::command('audit:evaluate-alerts')
     ->everyFiveMinutes()
     ->withoutOverlapping()
     ->onOneServer()
     ->onFailure($failLoudly('audit:evaluate-alerts'));
 
-// Export file pruning: purges generated temporary export files (CSV/Excel)
-// older than 24 hours. Daily midnight run frees storage space while giving
-// users ample time to download requested export batches.
+// Export file pruning.
 Schedule::command('exports:prune --hours=24')
     ->daily()
     ->withoutOverlapping()
@@ -136,3 +130,44 @@ Schedule::command('finance:dispatch-due-reminders')
     ->withoutOverlapping()
     ->onOneServer()
     ->onFailure($failLoudly('finance:dispatch-due-reminders'));
+
+// Evaluate the saved local send time each minute so changing it does not require
+// rebuilding the scheduler's event list or restarting long-running schedulers.
+Schedule::command('executive-digest:dispatch')
+    ->everyMinute()
+    ->withoutOverlapping()
+    ->onOneServer()
+    ->onFailure($failLoudly('executive-digest:dispatch'));
+
+// Daily employee morning briefings via Telegram & WhatsApp (personalized per user permissions).
+Schedule::command('messaging:dispatch-morning-briefings')
+    ->dailyAt((string) config('messaging.morning_briefing.send_at', '07:30'))
+    ->withoutOverlapping()
+    ->onOneServer()
+    ->onFailure($failLoudly('messaging:dispatch-morning-briefings'));
+
+/*
+|--------------------------------------------------------------------------
+| HR ATTENDANCE
+|--------------------------------------------------------------------------
+|
+| Automatically generates absent attendance records after the employee's
+| assigned work schedule has ended.
+|
+| The command must check:
+| - Employee's effective work schedule.
+| - Working days and holidays.
+| - Overnight shifts.
+| - Existing attendance records.
+| - Approved full-day leave.
+| - Employee employment dates.
+|
+| It must never overwrite existing clock or manual attendance records.
+|
+*/
+
+Schedule::command('attendance:mark-absent')
+    ->everyMinute()
+    ->withoutOverlapping()
+    ->onOneServer()
+    ->onFailure($failLoudly('attendance:mark-absent'));

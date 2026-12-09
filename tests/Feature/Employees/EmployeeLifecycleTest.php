@@ -62,6 +62,7 @@ class EmployeeLifecycleTest extends TestCase
 
         $payload = [
             'full_name' => 'Ada First',
+            'work_email' => 'ada.first@example.com',
             'job_title' => 'Analyst',
             'employment_path' => 'active',
             'organizational_unit_id' => $unit->id,

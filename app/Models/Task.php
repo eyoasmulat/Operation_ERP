@@ -18,9 +18,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 
 #[Fillable([
-    'task_number', 'project_id', 'parent_task_id', 'milestone_id', 'deliverable_id', 'title', 'description',
-    'organizational_unit_id', 'owner_user_id', 'assignee_user_id', 'reviewer_user_id', 'priority', 'status', 'progress_weight',
-    'estimated_hours', 'expected_output', 'start_date', 'due_date', 'original_due_date', 'completed_at', 'delay_reason', 'created_by',
+    'task_number', 'project_id', 'parent_task_id', 'milestone_id', 'deliverable_id', 'task_category_id', 'title', 'description',
+    'organizational_unit_id', 'owner_user_id', 'assignee_user_id', 'reviewer_user_id', 'priority', 'status', 'progress_weight', 'weight_source',
+    'estimated_hours', 'actual_duration_hours', 'expected_output', 'start_date', 'due_date', 'original_due_date', 'completed_at', 'delay_reason', 'created_by',
     'is_recurring', 'recurrence_pattern', 'recurrence_interval', 'recurrence_days_of_week', 'recurrence_ends_at', 'next_recurrence_date', 'last_recurrence_at', 'recurrence_parent_id',
 ])]
 class Task extends Model implements AccessControlled
@@ -28,11 +28,19 @@ class Task extends Model implements AccessControlled
     use Audited;
     use HasFactory, HasPlainDates, ScopedByAccess;
 
+    public const WEIGHT_SOURCE_CATEGORY = 'category';
+
+    public const WEIGHT_SOURCE_MANUAL = 'manual';
+
+    public const WEIGHT_SOURCE_DEFAULT = 'default';
+
     protected function casts(): array
     {
         return [
             'completed_at' => 'datetime',
+            'progress_weight' => 'integer',
             'estimated_hours' => 'decimal:2',
+            'actual_duration_hours' => 'decimal:2',
             'is_recurring' => 'boolean',
             'recurrence_interval' => 'integer',
             'recurrence_days_of_week' => 'array',
@@ -90,6 +98,76 @@ class Task extends Model implements AccessControlled
         return $this->belongsTo(ProjectDeliverable::class, 'deliverable_id');
     }
 
+    public function category(): BelongsTo
+    {
+        return $this->belongsTo(TaskCategory::class, 'task_category_id');
+    }
+
+    /**
+     * Rollup of non-cancelled descendant leaf tasks: done weight, total weight, and leaf count.
+     * For a leaf task, returns its own weight.
+     *
+     * @return array{done: int, total: int, leaf_count: int, is_parent: bool}
+     */
+    public function leafWeightRollup(): array
+    {
+        $cancelled = (string) config('tasks.statuses.cancelled', 'cancelled');
+        $completed = (string) config('tasks.statuses.completed', 'completed');
+
+        $directChildren = self::query()
+            ->where('parent_task_id', $this->getKey())
+            ->get(['id', 'status', 'progress_weight']);
+
+        if ($directChildren->isEmpty()) {
+            $ownWeight = max(1, (int) ($this->progress_weight ?? 1));
+            $isCancelled = (string) $this->status === $cancelled;
+
+            return [
+                'done' => (! $isCancelled && (string) $this->status === $completed) ? $ownWeight : 0,
+                'total' => $isCancelled ? 0 : $ownWeight,
+                'leaf_count' => $isCancelled ? 0 : 1,
+                'is_parent' => false,
+            ];
+        }
+
+        $done = 0;
+        $total = 0;
+        $leafCount = 0;
+        $frontier = $directChildren;
+
+        while ($frontier->isNotEmpty()) {
+            $ids = $frontier->pluck('id')->map(fn ($id) => (int) $id)->all();
+            $nextChildren = self::query()
+                ->whereIn('parent_task_id', $ids)
+                ->get(['id', 'parent_task_id', 'status', 'progress_weight']);
+            $parentsWithChildren = $nextChildren->pluck('parent_task_id')->map(fn ($id) => (int) $id)->unique()->all();
+
+            foreach ($frontier as $node) {
+                if (in_array((int) $node->id, $parentsWithChildren, true)) {
+                    continue;
+                }
+                if ((string) $node->status === $cancelled) {
+                    continue;
+                }
+                $w = max(1, (int) ($node->progress_weight ?? 1));
+                $total += $w;
+                $leafCount++;
+                if ((string) $node->status === $completed) {
+                    $done += $w;
+                }
+            }
+
+            $frontier = $nextChildren;
+        }
+
+        return [
+            'done' => $done,
+            'total' => $total,
+            'leaf_count' => $leafCount,
+            'is_parent' => true,
+        ];
+    }
+
     public function organizationalUnit(): BelongsTo
     {
         return $this->belongsTo(OrganizationalUnit::class)->withTrashed();
@@ -118,6 +196,11 @@ class Task extends Model implements AccessControlled
     public function comments(): HasMany
     {
         return $this->hasMany(TaskComment::class)->latest('id');
+    }
+
+    public function escalations(): HasMany
+    {
+        return $this->hasMany(ProjectTaskEscalation::class)->latest('id');
     }
 
     public function deadlineChanges(): HasMany

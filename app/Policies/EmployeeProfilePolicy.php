@@ -9,7 +9,8 @@ class EmployeeProfilePolicy
 {
     public function viewAny(User $actor): bool
     {
-        return $actor->can('employees.view');
+        return $actor->can('employees.view')
+            || $actor->can('own_employees.view');
     }
 
     public function view(User $actor, EmployeeProfile $profile): bool

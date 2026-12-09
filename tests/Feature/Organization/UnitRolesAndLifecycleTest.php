@@ -261,4 +261,78 @@ class UnitRolesAndLifecycleTest extends TestCase
         $this->actingAs($admin)->put("/organization/types/{$type->id}", ['label' => 'Task forces'])->assertSessionHas('status');
         $this->assertSame('Task forces', $type->fresh()->label);
     }
+
+    public function test_revoking_a_unit_role_removes_it_from_affected_unit_members(): void
+    {
+        $unit = OrganizationalUnit::factory()->create();
+        $otherUnit = OrganizationalUnit::factory()->create();
+        $member = $this->memberOf($unit);
+        $dualMember = $this->memberOf($unit);
+        $this->units->addMember($otherUnit, $dualMember->employeeProfile);
+
+        $role = $this->makeRole('Exporters', ['employees.export'], DataScope::Own);
+        $grant = $this->roles->assignRoleToUnit($unit, $role, 'grant to unit');
+        $this->roles->assignRoleToUnit($otherUnit, $role, 'grant to other unit');
+
+        $memberMembership = $member->employeeProfile->memberships()->where('organizational_unit_id', $unit->id)->firstOrFail();
+        $dualUnitMembership = $dualMember->employeeProfile->memberships()->where('organizational_unit_id', $unit->id)->firstOrFail();
+        $dualOtherMembership = $dualMember->employeeProfile->memberships()->where('organizational_unit_id', $otherUnit->id)->firstOrFail();
+
+        $this->units->updateMemberRoles($memberMembership, [$role->id]);
+        $this->units->updateMemberRoles($dualUnitMembership, [$role->id]);
+        $this->units->updateMemberRoles($dualOtherMembership, [$role->id]);
+        $this->flushAccess();
+
+        $this->assertTrue($member->fresh()->can('employees.export'));
+        $this->assertTrue($dualMember->fresh()->can('employees.export'));
+
+        $this->roles->revokeUnitRole($grant);
+        $this->flushAccess();
+
+        $this->assertDatabaseMissing('organizational_membership_roles', [
+            'organizational_membership_id' => $memberMembership->id,
+            'role_id' => $role->id,
+        ]);
+        $this->assertDatabaseMissing('organizational_membership_roles', [
+            'organizational_membership_id' => $dualUnitMembership->id,
+            'role_id' => $role->id,
+        ]);
+        $this->assertDatabaseHas('organizational_membership_roles', [
+            'organizational_membership_id' => $dualOtherMembership->id,
+            'role_id' => $role->id,
+        ]);
+
+        $this->assertFalse($member->fresh()->hasRole($role));
+        $this->assertFalse($member->fresh()->can('employees.export'));
+        $this->assertTrue($dualMember->fresh()->hasRole($role));
+        $this->assertTrue($dualMember->fresh()->can('employees.export'));
+    }
+
+    public function test_revoked_unit_roles_stay_out_of_unit_roles_table_until_readded(): void
+    {
+        $unit = OrganizationalUnit::factory()->create();
+        $role = $this->makeRole('Unit Reviewer', ['employees.view'], DataScope::Unit);
+        $admin = $this->userWithPermissions(['organizational_units.view', 'roles.view', 'roles.assign']);
+
+        $grant = $this->roles->assignRoleToUnit($unit, $role, 'initial grant');
+
+        $this->actingAs($admin)
+            ->getJson("/organization/units/{$unit->id}/roles/data")
+            ->assertOk()
+            ->assertJsonCount(1, 'data');
+
+        $this->roles->revokeUnitRole($grant);
+
+        $this->actingAs($admin)
+            ->getJson("/organization/units/{$unit->id}/roles/data")
+            ->assertOk()
+            ->assertJsonCount(0, 'data');
+
+        $this->roles->assignRoleToUnit($unit, $role, 're-added');
+
+        $this->actingAs($admin)
+            ->getJson("/organization/units/{$unit->id}/roles/data")
+            ->assertOk()
+            ->assertJsonCount(1, 'data');
+    }
 }

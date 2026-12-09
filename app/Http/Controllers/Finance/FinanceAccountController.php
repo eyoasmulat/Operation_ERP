@@ -44,6 +44,13 @@ class FinanceAccountController extends Controller
                     'type' => $a->type->value,
                 ])
                 ->all(),
+            'system_role_options' => array_values(array_map(
+                static fn (string $role): array => [
+                    'value' => $role,
+                    'label' => str($role)->replace('_', ' ')->title()->toString(),
+                ],
+                config('finance.tax_summary_roles', []),
+            )),
             'can' => [
                 'create' => $actor->can('create', FinanceAccount::class),
                 'update' => $actor->can('finance_accounts.update'),
@@ -67,7 +74,8 @@ class FinanceAccountController extends Controller
             ->editColumn('code', fn (FinanceAccount $a): string => '<span class="font-mono text-xs font-semibold text-foreground">'.e($a->code).'</span>')
             ->editColumn('name', fn (FinanceAccount $a): string => '<span class="font-semibold text-foreground">'.e($a->name).'</span>'
                 .($a->is_system ? ' <span class="ml-1.5 inline-flex rounded bg-secondary px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground">System</span>' : '')
-                .($a->is_cash_account ? ' <span class="ml-1.5 inline-flex rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">Cash / Bank</span>' : ''))
+                .($a->is_cash_account ? ' <span class="ml-1.5 inline-flex rounded border border-emerald-300 bg-emerald-100 px-1.5 py-0.5 text-[11px] font-semibold text-emerald-900">Cash / Bank</span>' : '')
+                .($a->system_role ? ' <span class="ml-1.5 inline-flex rounded border border-blue-300 bg-blue-100 px-1.5 py-0.5 text-[11px] font-semibold text-blue-900">Tax role: '.e(str($a->system_role)->replace('_', ' ')->title()).'</span>' : ''))
             ->editColumn('type', fn (FinanceAccount $a): string => DataTableHtml::badge($a->type->label(), match ($a->type) {
                 AccountType::Asset => 'blue',
                 AccountType::Liability => 'amber',
@@ -93,6 +101,7 @@ class FinanceAccountController extends Controller
                     'description' => $a->description ?? '',
                     'is-system' => $a->is_system ? '1' : '0',
                     'is-cash-account' => $a->is_cash_account ? '1' : '0',
+                    'system-role' => $a->system_role ?? '',
                 ];
 
                 if ($canUpdate) {

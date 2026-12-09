@@ -20,6 +20,7 @@ final class FinanceExpenseService
         private readonly FinanceJournalService $journals,
         private readonly AuditTrail $audit,
         private readonly FinanceNotificationService $notifications,
+        private readonly FinanceSystemAccounts $accounts,
     ) {}
 
     /**
@@ -95,9 +96,9 @@ final class FinanceExpenseService
 
             $expenseAccount = $locked->expense_account_id
                 ? FinanceAccount::query()->findOrFail($locked->expense_account_id)
-                : $this->requireAccountByCode('5000', 'Operating Expenses (5000)');
+                : $this->accounts->operatingExpenses();
 
-            $payableAccount = $this->requireAccountByCode('2200', 'Employee Expenses Payable (2200)');
+            $payableAccount = $this->accounts->employeeExpensesPayable();
             $amount = round((float) $locked->amount, 2);
 
             $journal = $this->journals->post(
@@ -200,10 +201,10 @@ final class FinanceExpenseService
                 ]);
             }
 
-            $payableAccount = $this->requireAccountByCode('2200', 'Employee Expenses Payable (2200)');
+            $payableAccount = $this->accounts->employeeExpensesPayable();
             $paymentAccount = ! empty($data['payment_account_id'])
                 ? FinanceAccount::query()->findOrFail((int) $data['payment_account_id'])
-                : $this->requireAccountByCode('1000', 'Cash & Bank (1000)');
+                : $this->accounts->cash();
 
             if (! $paymentAccount->isCashOrBank()) {
                 throw ValidationException::withMessages([
@@ -266,18 +267,5 @@ final class FinanceExpenseService
 
             return $fresh;
         });
-    }
-
-    private function requireAccountByCode(string $code, string $label): FinanceAccount
-    {
-        $account = FinanceAccount::query()->where('code', $code)->first();
-
-        if ($account === null) {
-            throw ValidationException::withMessages([
-                'expense' => "Required system account {$label} is missing. Run FinanceFoundationSeeder or create account {$code}.",
-            ]);
-        }
-
-        return $account;
     }
 }

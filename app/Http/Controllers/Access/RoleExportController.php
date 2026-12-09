@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Access;
 
+use App\Authorization\UnitLeadScope;
 use App\Http\Controllers\Controller;
 use App\Models\Role;
 use App\Models\User;
@@ -12,6 +13,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class RoleExportController extends Controller
 {
+    public function __construct(private readonly UnitLeadScope $leadScope) {}
+
     public function __invoke(Request $request, RoleExportService $exportService): StreamedResponse
     {
         $actor = $request->user();
@@ -21,11 +24,17 @@ class RoleExportController extends Controller
         $rolesTable = (new Role)->getTable();
 
         $query = Role::query()
+            ->with('organizationalUnit:id,name')
             ->withCount('permissions')
             ->addSelect(['users_count' => DB::table($assignments)
                 ->selectRaw('count(*)')
                 ->whereColumn("{$assignments}.role_id", "{$rolesTable}.id")
                 ->where("{$assignments}.model_type", (new User)->getMorphClass())]);
+        $visibleUnitIds = $this->leadScope->visibleUnitIds($actor);
+
+        if ($visibleUnitIds !== null) {
+            $query->whereIn('organizational_unit_id', $visibleUnitIds);
+        }
 
         $search = is_array($request->input('search'))
             ? ($request->input('search.value') ?: null)

@@ -28,7 +28,10 @@ class ProjectMilestone extends Model
 
     protected function casts(): array
     {
-        return ['completed_at' => 'datetime'];
+        return [
+            'completed_at' => 'datetime',
+            'progress_weight' => 'integer',
+        ];
     }
 
     protected function dueDate(): Attribute

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Notifications;
 
 use App\Http\Controllers\Controller;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Notifications\DatabaseNotification;
@@ -23,6 +24,16 @@ class NotificationController extends Controller
         return Inertia::render('notifications/index', [
             'notifications' => $notifications,
             'unread_count' => $user->unreadNotifications()->count(),
+        ]);
+    }
+
+    public function pulse(Request $request): JsonResponse
+    {
+        $user = $request->user();
+
+        return response()->json([
+            'unread_count' => (int) $user->unreadNotifications()->count(),
+            'latest_id' => $user->notifications()->latest()->value('id'),
         ]);
     }
 

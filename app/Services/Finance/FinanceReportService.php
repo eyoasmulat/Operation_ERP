@@ -28,6 +28,10 @@ use Illuminate\Support\Facades\DB;
 
 class FinanceReportService
 {
+    public function __construct(
+        private readonly FinanceSystemAccounts $accounts,
+    ) {}
+
     /**
      * Build a Trial Balance across all accounts with posted journal activity.
      *
@@ -931,10 +935,12 @@ class FinanceReportService
         $startDate = $period->starts_on->toDateString();
         $endDate = $period->ends_on->toDateString();
 
-        // Aggregate posted journal lines for the 4 Ethiopian statutory tax GL accounts in this period
-        $taxAggregates = FinanceJournalLine::query()
+        // Aggregate posted journal lines for the configured statutory tax GL
+        // accounts (and user accounts tagged with a tax system_role) in this period
+        $taxAggregates = $this->accounts->foldTaxAggregates(FinanceJournalLine::query()
             ->select([
                 'finance_accounts.code',
+                'finance_accounts.system_role',
                 DB::raw('SUM(finance_journal_lines.debit) as total_debit'),
                 DB::raw('SUM(finance_journal_lines.credit) as total_credit'),
             ])
@@ -942,26 +948,28 @@ class FinanceReportService
             ->join('finance_accounts', 'finance_accounts.id', '=', 'finance_journal_lines.account_id')
             ->where('finance_journal_entries.status', 'posted')
             ->where('finance_journal_entries.fiscal_period_id', $period->id)
-            ->whereIn('finance_accounts.code', ['2100', '1160', '2150', '1150'])
-            ->groupBy('finance_accounts.code')
-            ->get()
-            ->keyBy('code');
+            ->where(function ($query): void {
+                $query->whereIn('finance_accounts.code', $this->accounts->taxSummaryCodes())
+                    ->orWhereIn('finance_accounts.system_role', $this->accounts->taxSummaryRoles());
+            })
+            ->groupBy('finance_accounts.code', 'finance_accounts.system_role')
+            ->get());
 
-        $vat2100 = $taxAggregates->get('2100');
-        $grossOutputVat = round((float) ($vat2100->total_credit ?? 0), 2);
-        $creditNoteVatAdjustments = round((float) ($vat2100->total_debit ?? 0), 2);
+        $vatOutput = $taxAggregates['vat_payable'] ?? null;
+        $grossOutputVat = round((float) ($vatOutput['total_credit'] ?? 0), 2);
+        $creditNoteVatAdjustments = round((float) ($vatOutput['total_debit'] ?? 0), 2);
         $netOutputVat = round($grossOutputVat - $creditNoteVatAdjustments, 2);
 
-        $vat1160 = $taxAggregates->get('1160');
-        $netInputVat = round((float) ($vat1160->total_debit ?? 0) - (float) ($vat1160->total_credit ?? 0), 2);
+        $vatInput = $taxAggregates['input_vat'] ?? null;
+        $netInputVat = round((float) ($vatInput['total_debit'] ?? 0) - (float) ($vatInput['total_credit'] ?? 0), 2);
 
         $netVatPayable = round($netOutputVat - $netInputVat, 2);
 
-        $wht2150 = $taxAggregates->get('2150');
-        $whtPayable = round((float) ($wht2150->total_credit ?? 0) - (float) ($wht2150->total_debit ?? 0), 2);
+        $whtPayableRow = $taxAggregates['wht_payable'] ?? null;
+        $whtPayable = round((float) ($whtPayableRow['total_credit'] ?? 0) - (float) ($whtPayableRow['total_debit'] ?? 0), 2);
 
-        $wht1150 = $taxAggregates->get('1150');
-        $whtReceivable = round((float) ($wht1150->total_debit ?? 0) - (float) ($wht1150->total_credit ?? 0), 2);
+        $whtReceivableRow = $taxAggregates['wht_receivable'] ?? null;
+        $whtReceivable = round((float) ($whtReceivableRow['total_debit'] ?? 0) - (float) ($whtReceivableRow['total_credit'] ?? 0), 2);
 
         // Taxable sales base: posted (non-draft, non-void) invoices dated in period minus credit notes dated in period
         $postedSalesSubtotal = round((float) FinanceInvoice::query()

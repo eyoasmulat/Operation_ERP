@@ -10,6 +10,7 @@ use App\Models\Contact;
 use App\Models\Customer;
 use App\Models\Lead;
 use App\Models\LeadAssignmentHistory;
+use App\Models\LeadProduct;
 use App\Models\Organization;
 use App\Models\User;
 use App\Services\Notifications\NotificationDispatcher;
@@ -23,16 +24,21 @@ class LeadIntakeService
         private readonly CrmAuditService $audit,
         private readonly CustomFieldService $customFields,
         private readonly FollowUpService $followUps,
+        private readonly LeadDuplicateDetectionService $duplicates,
     ) {}
 
     /**
      * @param  array<string, mixed>  $data
+     * @param  bool  $notifyAssignee  Bulk paths (e.g. import) pass false to avoid one notification per row.
+     * @param  bool  $scheduleFollowUps  Bulk paths pass false so historical rows don't trigger "new lead" automation.
      */
-    public function create(array $data, User $actor): Lead
+    public function create(array $data, User $actor, bool $notifyAssignee = true, bool $scheduleFollowUps = true): Lead
     {
+        $this->assertNoUnconfirmedDuplicates($data);
+
         $notifyAssigneeId = null;
 
-        $lead = DB::transaction(function () use ($data, $actor, &$notifyAssigneeId) {
+        $lead = DB::transaction(function () use ($data, $actor, $notifyAssignee, $scheduleFollowUps, &$notifyAssigneeId) {
             $entryMode = $data['entry_mode'] ?? 'new_person';
 
             $contact = null;
@@ -156,8 +162,9 @@ class LeadIntakeService
                     break;
             }
 
-            // 2. Consistency Checks
+            // 2. Consistency Checks, then apply the writes they authorize
             $this->validateConsistency($contact, $organization, $customer, $data);
+            $this->applyConfirmedContactLink($contact, $organization, $data);
 
             // 3. Raw intake snapshot
             $rawIntake = [
@@ -198,10 +205,15 @@ class LeadIntakeService
                 $this->customFields->saveValues(CrmEntityType::Lead, $lead->id, $data['custom_fields']);
             }
 
+            // Link products of interest (full quotation line details)
+            if (array_key_exists('line_items', $data) && is_array($data['line_items'])) {
+                LeadProduct::syncForLead($lead, $data['line_items']);
+            }
+
             // Lead Assignment
             $assignmentService = app(LeadAssignmentService::class);
             if (empty($data['assigned_to_id']) && $assignmentService->isEnabled()) {
-                $assignmentService->assignLead($lead, $actor, $assignmentService->strategy(), 'Automatic intake assignment');
+                $assignmentService->assignLead($lead, $actor, $assignmentService->strategy(), 'Automatic intake assignment', $notifyAssignee);
             } elseif (! empty($lead->assigned_to_id)) {
                 LeadAssignmentHistory::query()->create([
                     'lead_id' => $lead->id,
@@ -244,12 +256,14 @@ class LeadIntakeService
             }
 
             // Schedule follow-ups
-            $this->followUps->scheduleFor($lead, 'created', $actor);
+            if ($scheduleFollowUps) {
+                $this->followUps->scheduleFor($lead, 'created', $actor);
+            }
 
             return $lead;
         });
 
-        if ($notifyAssigneeId !== null) {
+        if ($notifyAssignee && $notifyAssigneeId !== null) {
             $assignee = User::query()->find($notifyAssigneeId);
             if ($assignee) {
                 $leadName = $lead->fullName();
@@ -296,15 +310,17 @@ class LeadIntakeService
     }
 
     /**
-     * Consistency rules:
+     * Consistency rules (read-only — this method never writes):
      * 1. If contact_id and organization_id are both set, the contact's organization must equal the lead's organization.
-     *    If the contact has no organization, offer to link it (explicit confirmation via link_contact_to_organization flag).
+     *    A contact with no organization requires explicit confirmation via the link_contact_to_organization flag.
      * 2. If customer_id is set:
      *    - Organization customer: lead's organization (if set) must match customer's organization, and contact (if set) must belong to it.
      *    - Individual customer: lead's contact must be customer's contact.
      * 3. Do not auto-attach an individual customer's employer as the lead's organization.
      *
      * @param  array<string, mixed>  $data
+     *
+     * @throws ValidationException when the submitted combination is inconsistent
      */
     public function validateConsistency(?Contact $contact, ?Organization $organization, ?Customer $customer, array $data = []): void
     {
@@ -322,8 +338,6 @@ class LeadIntakeService
                         'link_contact_to_organization' => 'The contact is unaffiliated. Please confirm if you wish to link this contact to '.$organization->name.'.',
                     ]);
                 }
-                // Update contact's organization
-                $contact->update(['organization_id' => $organization->id]);
             }
         }
 
@@ -356,5 +370,77 @@ class LeadIntakeService
                 }
             }
         }
+    }
+
+    /**
+     * Apply the one write that validateConsistency() authorizes: linking an unaffiliated
+     * contact to the lead's organization after the user explicitly confirmed it.
+     *
+     * Kept separate so validation stays side-effect free and can be reused for dry runs.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function applyConfirmedContactLink(?Contact $contact, ?Organization $organization, array $data = []): void
+    {
+        if (! $contact || ! $organization || $contact->organization_id !== null) {
+            return;
+        }
+
+        $confirmLink = filter_var($data['link_contact_to_organization'] ?? false, FILTER_VALIDATE_BOOLEAN);
+        if (! $confirmLink) {
+            return;
+        }
+
+        $contact->update(['organization_id' => $organization->id]);
+    }
+
+    /**
+     * Server-side duplicate gate for lead creation.
+     *
+     * The create form offers a "proceed anyway" acknowledgement; without it an exact
+     * email/phone match on an existing lead or contact blocks the create. Matches are
+     * candidates for human review only — this never merges or rewrites anything.
+     *
+     * Runs before any write, so a rejection costs no rollback.
+     *
+     * @param  array<string, mixed>  $data
+     *
+     * @throws ValidationException when a match exists and confirm_duplicate is not set
+     */
+    private function assertNoUnconfirmedDuplicates(array $data): void
+    {
+        if (filter_var($data['confirm_duplicate'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+            return;
+        }
+
+        $email = (string) ($data['email'] ?? '');
+        $phone = (string) ($data['phone'] ?? '');
+
+        if (trim($email) === '' && trim($phone) === '') {
+            return;
+        }
+
+        // Records we are deliberately linking to are not duplicates of themselves.
+        $excludeContactIds = [];
+        if (! empty($data['contact_id'])) {
+            $excludeContactIds[] = (int) $data['contact_id'];
+        }
+        if (! empty($data['customer_id'])) {
+            $customerContactId = Customer::query()->whereKey($data['customer_id'])->value('contact_id');
+            if ($customerContactId !== null) {
+                $excludeContactIds[] = (int) $customerContactId;
+            }
+        }
+
+        $matches = $this->duplicates->exactMatches($email, $phone, excludeContactIds: $excludeContactIds);
+
+        if ($matches === []) {
+            return;
+        }
+
+        throw ValidationException::withMessages([
+            'confirm_duplicate' => 'Possible duplicate: '.implode(' ', array_column($matches, 'message'))
+                .' Tick "Proceed and create new lead anyway" to create it regardless.',
+        ]);
     }
 }

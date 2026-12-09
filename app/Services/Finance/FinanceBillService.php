@@ -23,6 +23,7 @@ final class FinanceBillService
         private readonly FinanceJournalService $journals,
         private readonly AuditTrail $audit,
         private readonly FinanceNotificationService $notifications,
+        private readonly FinanceSystemAccounts $accounts,
     ) {}
 
     /**
@@ -196,12 +197,12 @@ final class FinanceBillService
                 ]);
             }
 
-            $apAccount = $this->requireAccountByCode('2000', 'Accounts Payable (2000)');
+            $apAccount = $this->accounts->ap();
             $defaultExpenseAccount = $locked->vendor?->default_expense_account_id
                 ? FinanceAccount::query()->find($locked->vendor->default_expense_account_id)
                 : null;
-            $fallbackExpenseAccount = $defaultExpenseAccount ?? $this->requireAccountByCode('5000', 'Operating Expenses (5000)');
-            $inputVatAccount = $this->requireAccountByCode('1160', 'Input VAT Receivable (1160)');
+            $fallbackExpenseAccount = $defaultExpenseAccount ?? $this->accounts->operatingExpenses();
+            $inputVatAccount = $this->accounts->inputVat();
 
             $journalLines = [];
 
@@ -318,7 +319,7 @@ final class FinanceBillService
 
             $paymentAccount = ! empty($data['payment_account_id'])
                 ? FinanceAccount::query()->findOrFail((int) $data['payment_account_id'])
-                : $this->requireAccountByCode('1000', 'Cash & Bank (1000)');
+                : $this->accounts->cash();
 
             if (! $paymentAccount->isCashOrBank()) {
                 throw ValidationException::withMessages([
@@ -326,7 +327,7 @@ final class FinanceBillService
                 ]);
             }
 
-            $apAccount = $this->requireAccountByCode('2000', 'Accounts Payable (2000)');
+            $apAccount = $this->accounts->ap();
             $paymentNumber = $this->ids->next('finance_bill_payment');
 
             $journalLines = [
@@ -350,7 +351,7 @@ final class FinanceBillService
             }
 
             if ($whtAmount > 0) {
-                $whtPayableAccount = $this->requireAccountByCode('2150', 'Withholding Tax Payable (2150)');
+                $whtPayableAccount = $this->accounts->whtPayable();
                 $journalLines[] = [
                     'account_id' => $whtPayableAccount->id,
                     'cost_center_id' => $locked->cost_center_id,
@@ -520,18 +521,5 @@ final class FinanceBillService
             'total' => $total,
             'balance_due' => max(0, round($total - (float) $bill->amount_paid, 2)),
         ]);
-    }
-
-    private function requireAccountByCode(string $code, string $label): FinanceAccount
-    {
-        $account = FinanceAccount::query()->where('code', $code)->first();
-
-        if ($account === null) {
-            throw ValidationException::withMessages([
-                'bill' => "Required Chart of Accounts entry {$label} is missing. Run FinanceFoundationSeeder.",
-            ]);
-        }
-
-        return $account;
     }
 }

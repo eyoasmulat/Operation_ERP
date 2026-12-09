@@ -1,10 +1,11 @@
-import { Head, Link, router, usePage } from '@inertiajs/react';
-import { ArrowDown, ArrowUp, ChevronDown, Settings2, UserPlus } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { Head, Link, router, usePage, usePoll } from '@inertiajs/react';
+import { ArrowDown, ArrowUp, Check, ChevronDown, ExternalLink, Pause, Play, RefreshCw, Settings2, UserPlus } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import AuditSummaryWidget from '@/components/audit/audit-summary-widget';
 import { ColumnChart, ColumnLabels, HorizontalBars, PieChart, StockMovementChart, StockHealthChart, ProcurementPipelineChart, ProcurementThisMonthChart } from '@/components/dashboard/dashboard-charts';
-import { cardClass, Empty, KpiCard, ListRow, MetricChip, Panel, Pill, TaskList, toneText } from '@/components/dashboard/dashboard-cards';
+import { cardClass, Empty, KpiCard, ListRow, MetricChip, Panel, Pill, TaskList, toneDot, toneText } from '@/components/dashboard/dashboard-cards';
 import { Button } from '@/components/shadcn/button';
+import { getEcho } from '@/lib/echo';
 import { cn } from '@/lib/utils';
 import type { CatalogueItem, DashboardMetric, DashboardProps } from '@/types/dashboard';
 import type { SharedProps } from '../../types';
@@ -185,14 +186,158 @@ function Customizer({
 }
 
 export default function Dashboard() {
-    const { auth, dashboard, layout, catalogue, filters, units, settings, can } = usePage<SharedProps & DashboardProps>().props;
+    const { auth, dashboard, layout, catalogue, filters, units, settings, realtime, can } = usePage<SharedProps & DashboardProps>().props;
     const [customizing, setCustomizing] = useState(false);
     const [optimisticWidgets, setOptimisticWidgets] = useState<string[] | null>(null);
     const [filterOverride, setFilterOverride] = useState<DashboardProps['filters'] | null>(null);
     const [dateDraftOverride, setDateDraftOverride] = useState<{ from: string; to: string } | null>(null);
     const [filtersPending, setFiltersPending] = useState(false);
     const [filterError, setFilterError] = useState<string | null>(null);
+    const [liveEnabled, setLiveEnabled] = useState(true);
+    const [liveSyncing, setLiveSyncing] = useState(false);
+    const [socketConnected, setSocketConnected] = useState(false);
+    const [approvingId, setApprovingId] = useState<string | null>(null);
+    const [flashedKeys, setFlashedKeys] = useState<string[]>([]);
     const filterVisit = useRef(0);
+    const prevMetricValues = useRef<Record<string, number> | null>(null);
+    const pendingHiddenRefresh = useRef(false);
+    const busyRef = useRef(false);
+    busyRef.current = filtersPending || approvingId !== null || customizing;
+
+    const pollIntervalMs = Math.max(5, realtime?.poll_seconds ?? 10) * 1000;
+    const { start: startPoll, stop: stopPoll } = usePoll(
+        pollIntervalMs,
+        {
+            only: ['dashboard'],
+            onStart: () => setLiveSyncing(true),
+            onFinish: () => setLiveSyncing(false),
+        },
+        { autoStart: true },
+    );
+
+    const refreshLive = useCallback(() => {
+        if (busyRef.current) {
+            return;
+        }
+        setLiveSyncing(true);
+        router.reload({
+            only: ['dashboard'],
+            onFinish: () => setLiveSyncing(false),
+        });
+    }, []);
+
+    const toggleLive = () => {
+        if (liveEnabled) {
+            stopPoll();
+            setLiveEnabled(false);
+        } else {
+            startPoll();
+            setLiveEnabled(true);
+            refreshLive();
+        }
+    };
+
+    // Highlight KPI cards / chips whose numeric values changed on a live refresh.
+    useEffect(() => {
+        const nextMap: Record<string, number> = {};
+        for (const m of dashboard.metrics) {
+            nextMap[m.key] = m.value;
+        }
+
+        if (prevMetricValues.current !== null) {
+            const changed = Object.keys(nextMap).filter(
+                (k) => prevMetricValues.current?.[k] !== undefined && prevMetricValues.current[k] !== nextMap[k],
+            );
+            if (changed.length > 0) {
+                setFlashedKeys(changed);
+                const t = window.setTimeout(() => setFlashedKeys([]), 2500);
+                prevMetricValues.current = nextMap;
+
+                return () => window.clearTimeout(t);
+            }
+        }
+
+        prevMetricValues.current = nextMap;
+    }, [dashboard.generated_at, dashboard.metrics]);
+
+    // Subscribe to zero-data Reverb/Echo private channels scoped to this viewer's user/unit/global reach.
+    const channelSignature = (realtime?.channels ?? []).join(',');
+    useEffect(() => {
+        if (!liveEnabled || !channelSignature) {
+            setSocketConnected(false);
+
+            return;
+        }
+
+        const echo = getEcho();
+        if (!echo) {
+            setSocketConnected(false);
+            const onFocus = () => {
+                if (document.visibilityState === 'visible') {
+                    refreshLive();
+                }
+            };
+            document.addEventListener('visibilitychange', onFocus);
+
+            return () => document.removeEventListener('visibilitychange', onFocus);
+        }
+
+        setSocketConnected(true);
+        const channels = channelSignature.split(',').filter(Boolean);
+        let debounceTimer: number | undefined;
+
+        const scheduleRefresh = () => {
+            if (document.visibilityState !== 'visible') {
+                pendingHiddenRefresh.current = true;
+
+                return;
+            }
+            window.clearTimeout(debounceTimer);
+            debounceTimer = window.setTimeout(() => {
+                refreshLive();
+            }, 800);
+        };
+
+        for (const ch of channels) {
+            echo.private(ch).listen('.dashboard.invalidated', scheduleRefresh);
+        }
+
+        const handleVisibility = () => {
+            if (document.visibilityState === 'visible' && pendingHiddenRefresh.current) {
+                pendingHiddenRefresh.current = false;
+                refreshLive();
+            }
+        };
+        document.addEventListener('visibilitychange', handleVisibility);
+
+        return () => {
+            window.clearTimeout(debounceTimer);
+            document.removeEventListener('visibilitychange', handleVisibility);
+            for (const ch of channels) {
+                echo.leave(ch);
+            }
+        };
+    }, [channelSignature, liveEnabled, refreshLive]);
+
+    const quickApprove = (id: string, url: string) => {
+        setApprovingId(id);
+        setFilterError(null);
+        router.post(
+            url,
+            {},
+            {
+                preserveScroll: true,
+                preserveState: true,
+                onError: (errs) => {
+                    const first = Object.values(errs)[0];
+                    if (first) {
+                        setFilterError(String(first));
+                    }
+                },
+                onFinish: () => setApprovingId(null),
+            },
+        );
+    };
     const displayedWidgets = optimisticWidgets ?? layout.widgets;
     const displayedFilters = filterOverride ?? filters;
     const dateDraft = dateDraftOverride ?? { from: displayedFilters.created_from ?? '', to: displayedFilters.created_to ?? '' };
@@ -470,6 +615,69 @@ export default function Dashboard() {
 
     const team = panels['panel.team_performance'];
     const renderPanel = (key: string) => {
+        if (key === 'panel.approvals') {
+            const p = panels['panel.approvals'];
+
+            return (
+                p && (
+                    <Panel
+                        key={key}
+                        title="Waiting on your approval"
+                        className="lg:col-span-2"
+                        badge={p.total > 0 ? <Pill tone="warning">{p.total} pending</Pill> : <Pill tone="success">Clear</Pill>}
+                    >
+                        {p.items.length === 0 ? (
+                            <Empty>Nothing is waiting on your approval right now.</Empty>
+                        ) : (
+                            <ul className="divide-y divide-slate-100">
+                                {p.items.slice(0, settings.list_limit * 2).map((item) => {
+                                    const isApproving = approvingId === item.id;
+
+                                    return (
+                                        <li key={item.id} className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
+                                            <div className="flex min-w-0 flex-1 items-start gap-3">
+                                                <span className={cn('mt-1.5 size-2 shrink-0 rounded-full', toneDot[item.tone])} aria-hidden />
+                                                <div className="min-w-0 flex-1">
+                                                    <div className="flex flex-wrap items-center gap-2">
+                                                        <Pill tone={item.tone}>{item.kind}</Pill>
+                                                        <Link href={item.href} className="truncate text-sm font-semibold text-slate-900 hover:text-blue-700 hover:underline">
+                                                            {item.title}
+                                                        </Link>
+                                                    </div>
+                                                    {item.meta && <p className="mt-0.5 truncate text-xs text-slate-500">{item.meta}</p>}
+                                                </div>
+                                            </div>
+                                            <div className="flex shrink-0 items-center gap-2">
+                                                {item.approve_url ? (
+                                                    <Button
+                                                        type="button"
+                                                        size="sm"
+                                                        disabled={approvingId !== null}
+                                                        onClick={() => quickApprove(item.id, item.approve_url!)}
+                                                        className="h-8 bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-700"
+                                                    >
+                                                        <Check className="size-3.5" />
+                                                        {isApproving ? 'Approving…' : 'Approve'}
+                                                    </Button>
+                                                ) : (
+                                                    item.action_hint && <Pill tone="neutral">{item.action_hint}</Pill>
+                                                )}
+                                                <Button variant="outline" size="sm" asChild className="h-8 px-2.5 text-xs">
+                                                    <Link href={item.href}>
+                                                        Review <ExternalLink className="size-3" />
+                                                    </Link>
+                                                </Button>
+                                            </div>
+                                        </li>
+                                    );
+                                })}
+                            </ul>
+                        )}
+                    </Panel>
+                )
+            );
+        }
+
         // Handle new structured panels first (not ChartPoint[])
         if (key === 'panel.stock_health') {
             const p = panels['panel.stock_health'];
@@ -565,9 +773,49 @@ export default function Dashboard() {
                 <header className="page-band relative -mx-4 -mt-6 flex flex-col justify-between gap-4 overflow-hidden border-b border-[#DCE7F5] px-4 pt-6 pb-5 sm:-mx-8 sm:px-8 lg:flex-row lg:items-end lg:justify-between">
                     <span className="absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-[#0057C6] via-[#1E88E5] to-[#38BDF8]" aria-hidden="true" />
                     <div className="relative z-10">
-                        <h1 className="text-2xl font-black tracking-tight text-[#0A1F44] lg:text-[32px] lg:leading-[1.15]">
-                            {greeting()}, {firstName}
-                        </h1>
+                        <div className="flex flex-wrap items-center gap-2.5">
+                            <h1 className="text-2xl font-black tracking-tight text-[#0A1F44] lg:text-[32px] lg:leading-[1.15]">
+                                {greeting()}, {firstName}
+                            </h1>
+                            <div className="inline-flex items-center gap-1.5 rounded-full border border-[#C8DCF8] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#0A1F44] shadow-2xs">
+                                <span
+                                    className={cn(
+                                        'size-2 rounded-full',
+                                        !liveEnabled ? 'bg-slate-400' : liveSyncing ? 'animate-ping bg-blue-500' : 'animate-pulse bg-emerald-500',
+                                    )}
+                                    aria-hidden
+                                />
+                                <span>
+                                    {!liveEnabled
+                                        ? 'Paused'
+                                        : liveSyncing
+                                          ? 'Syncing…'
+                                          : socketConnected
+                                            ? 'Live · Instant'
+                                            : 'Live'}
+                                </span>
+                                <span className="text-[#5B6B86]">· {new Date(dashboard.generated_at).toLocaleTimeString()}</span>
+                                <button
+                                    type="button"
+                                    onClick={toggleLive}
+                                    title={liveEnabled ? 'Pause automatic live updates' : 'Resume automatic live updates'}
+                                    aria-label={liveEnabled ? 'Pause live updates' : 'Resume live updates'}
+                                    className="ml-0.5 rounded p-0.5 text-[#5B6B86] transition-colors hover:bg-[#E8F1FF] hover:text-[#0057C6]"
+                                >
+                                    {liveEnabled ? <Pause className="size-3" /> : <Play className="size-3" />}
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={refreshLive}
+                                    disabled={liveSyncing || filtersPending}
+                                    title="Refresh dashboard now"
+                                    aria-label="Refresh dashboard now"
+                                    className="rounded p-0.5 text-[#5B6B86] transition-colors hover:bg-[#E8F1FF] hover:text-[#0057C6] disabled:opacity-40"
+                                >
+                                    <RefreshCw className={cn('size-3', liveSyncing && 'animate-spin')} />
+                                </button>
+                            </div>
+                        </div>
                         <p className="mt-1.5 text-sm text-[#5B6B86]">Here is what needs you today. Everything is limited to what you are allowed to see.</p>
                     </div>
 
@@ -696,7 +944,7 @@ export default function Dashboard() {
                 {featured.length > 0 && (
                     <div className="grid grid-cols-2 gap-4 xl:grid-cols-5">
                         {featured.map((m, i) => (
-                            <KpiCard key={m.key} metric={m} hero={i === 0} />
+                            <KpiCard key={m.key} metric={m} hero={i === 0} flashed={flashedKeys.includes(m.key)} />
                         ))}
                     </div>
                 )}
@@ -711,7 +959,7 @@ export default function Dashboard() {
                         </summary>
                         <div className="mt-3 grid gap-2.5 pb-2 sm:grid-cols-2 xl:grid-cols-3">
                             {rest.map((m) => (
-                                <MetricChip key={m.key} metric={m} />
+                                <MetricChip key={m.key} metric={m} flashed={flashedKeys.includes(m.key)} />
                             ))}
                         </div>
                     </details>

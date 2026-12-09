@@ -132,57 +132,11 @@ class LookupTableController extends Controller
 
     private function authorizeAccess(LookupTableFilterRequest $request, string $type): void
     {
-        $user = $request->user();
-        if (! $user) {
-            abort(403);
-        }
-
-        if ($user->can('crm_settings.manage') || $user->can('system_settings.update') || $user->can('workflow.manage')) {
-            return;
-        }
-
-        $allowed = match ($type) {
-            'lead_sources', 'lead_statuses' => $user->can('crm_leads.manage_settings'),
-            'organization_types', 'industries' => $user->can('crm_organizations.manage_settings'),
-            'customer_account_statuses', 'document_categories' => $user->can('crm_customers.manage_settings'),
-            'closed_lost_reasons', 'product_types', 'product_tiers' => $user->can('crm_opportunities.manage_settings') || $user->can('crm_settings.view') || $user->can('crm_opportunities.view'),
-            'campaign_types', 'campaign_statuses' => $user->can('crm_campaigns.manage_settings'),
-            'activity_types', 'activity_statuses' => $user->can('crm_activities.manage_settings'),
-            'priorities' => $user->can('tasks.manage_settings') || $user->can('tasks.manage') || $user->can('projects.manage'),
-            'risk_categories' => $user->can('projects.manage_settings') || $user->can('projects.manage_risks') || $user->can('projects.manage'),
-            'ticket_kinds', 'ticket_priorities', 'ticket_severities' => $user->can('tickets.manage_settings') || $user->can('tickets.manage_types') || $user->can('tickets.create'),
-            'commitment_statuses' => $user->can('weekly_plans.manage_settings') || $user->can('weekly_plans.manage'),
-            'attendance_statuses' => $user->can('attendance.manage_settings') || $user->can('attendance.manage'),
-            default => false,
-        };
-
-        abort_unless($allowed, 403);
+        abort_unless(LookupController::canAccessType($request->user(), $type), 403);
     }
 
     private function canManage(LookupTableFilterRequest $request, string $type): bool
     {
-        $user = $request->user();
-        if (! $user) {
-            return false;
-        }
-
-        if ($user->can('crm_settings.manage') || $user->can('system_settings.update') || $user->can('workflow.manage')) {
-            return true;
-        }
-
-        return match ($type) {
-            'lead_sources', 'lead_statuses' => $user->can('crm_leads.manage_settings'),
-            'organization_types', 'industries' => $user->can('crm_organizations.manage_settings'),
-            'customer_account_statuses', 'document_categories' => $user->can('crm_customers.manage_settings'),
-            'closed_lost_reasons', 'product_types', 'product_tiers' => $user->can('crm_opportunities.manage_settings') || $user->can('crm_settings.view') || $user->can('crm_opportunities.view'),
-            'campaign_types', 'campaign_statuses' => $user->can('crm_campaigns.manage_settings'),
-            'activity_types', 'activity_statuses' => $user->can('crm_activities.manage_settings'),
-            'priorities' => $user->can('tasks.manage_settings') || $user->can('tasks.manage') || $user->can('projects.manage'),
-            'risk_categories' => $user->can('projects.manage_settings') || $user->can('projects.manage_risks') || $user->can('projects.manage'),
-            'ticket_kinds', 'ticket_priorities', 'ticket_severities' => $user->can('tickets.manage_settings') || $user->can('tickets.manage_types'),
-            'commitment_statuses' => $user->can('weekly_plans.manage_settings') || $user->can('weekly_plans.manage'),
-            'attendance_statuses' => $user->can('attendance.manage_settings') || $user->can('attendance.manage'),
-            default => false,
-        };
+        return LookupController::canManageType($request->user(), $type);
     }
 }

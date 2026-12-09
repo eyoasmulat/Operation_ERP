@@ -8,6 +8,7 @@ use App\Models\AttendanceBreak;
 use App\Models\AttendanceRecord;
 use App\Models\EmployeeProfile;
 use App\Models\LeaveRequest;
+use App\Models\Lookup;
 use App\Models\User;
 use App\Services\Audit\AuditTrail;
 use App\Services\Hr\WorkCalendar;
@@ -202,7 +203,14 @@ final class AttendanceService
     /**
      * Adds a record for someone else for a past or current working date.
      *
-     * @param  array{work_date: string, status: string, check_in_at?: CarbonInterface|null, check_out_at?: CarbonInterface|null, note?: string|null, reason: string}  $data
+     * @param  array{
+     *     work_date: string,
+     *     status: string,
+     *     check_in_at?: CarbonInterface|null,
+     *     check_out_at?: CarbonInterface|null,
+     *     note?: string|null,
+     *     reason: string
+     * }  $data
      */
     public function record(EmployeeProfile $employee, array $data, User $actor): AttendanceRecord
     {
@@ -228,8 +236,12 @@ final class AttendanceService
                     'recorded_by' => $actor->getKey(),
                     'work_schedule_id' => $schedule->getKey(),
                     'schedule_snapshot' => $snapshot,
-                    'late_minutes' => $in === null ? null : $this->calculator->lateMinutes($in, $data['work_date'], $snapshot),
-                    'early_departure_minutes' => $out === null ? null : $this->calculator->earlyDepartureMinutes($out, $data['work_date'], $snapshot),
+                    'late_minutes' => $in === null
+                        ? null
+                        : $this->calculator->lateMinutes($in, $data['work_date'], $snapshot),
+                    'early_departure_minutes' => $out === null
+                        ? null
+                        : $this->calculator->earlyDepartureMinutes($out, $data['work_date'], $snapshot),
                 ]);
 
                 $record->load('breaks');
@@ -243,7 +255,14 @@ final class AttendanceService
                     'reason' => trim($data['reason']),
                 ]);
 
-                $this->audit->record('attendance.record_created', $record, null, $after, trim($data['reason']), $actor);
+                $this->audit->record(
+                    'attendance.record_created',
+                    $record,
+                    null,
+                    $after,
+                    trim($data['reason']),
+                    $actor
+                );
 
                 return $record;
             });
@@ -255,7 +274,14 @@ final class AttendanceService
     /**
      * Corrects an existing record directly. The employee and the date never change.
      *
-     * @param  array{status: string, check_in_at?: CarbonInterface|null, check_out_at?: CarbonInterface|null, open_break_ended_at?: CarbonInterface|null, note?: string|null, reason: string}  $data
+     * @param  array{
+     *     status: string,
+     *     check_in_at?: CarbonInterface|null,
+     *     check_out_at?: CarbonInterface|null,
+     *     open_break_ended_at?: CarbonInterface|null,
+     *     note?: string|null,
+     *     reason: string
+     * }  $data
      */
     public function correct(AttendanceRecord $record, array $data, User $actor): AttendanceRecord
     {
@@ -269,13 +295,25 @@ final class AttendanceService
      * and written to the history with the previous and the new values and the reason. Both a manager's
      * direct correction and an approved correction request end up here.
      *
-     * @param  array{status: string, check_in_at?: CarbonInterface|null, check_out_at?: CarbonInterface|null, open_break_ended_at?: CarbonInterface|null, note?: string|null, reason: string}  $data
+     * @param  array{
+     *     status: string,
+     *     check_in_at?: CarbonInterface|null,
+     *     check_out_at?: CarbonInterface|null,
+     *     open_break_ended_at?: CarbonInterface|null,
+     *     note?: string|null,
+     *     reason: string
+     * }  $data
      */
     public function applyCorrection(AttendanceRecord $record, array $data, User $actor): AttendanceAdjustment
     {
         return DB::transaction(function () use ($record, $data, $actor): AttendanceAdjustment {
-            $locked = AttendanceRecord::query()->lockForUpdate()->findOrFail($record->getKey());
-            $employee = EmployeeProfile::withTrashed()->findOrFail($locked->employee_profile_id);
+            $locked = AttendanceRecord::query()
+                ->lockForUpdate()
+                ->findOrFail($record->getKey());
+
+            $employee = EmployeeProfile::withTrashed()
+                ->findOrFail($locked->employee_profile_id);
+
             $date = $locked->work_date->toDateString();
 
             $this->assertNotOwn($employee, $actor);
@@ -311,8 +349,13 @@ final class AttendanceService
             $schedule = $locked->schedule_snapshot;
 
             if ($schedule !== null) {
-                $changes['late_minutes'] = $in === null ? null : $this->calculator->lateMinutes($in, $date, $schedule);
-                $changes['early_departure_minutes'] = $out === null ? null : $this->calculator->earlyDepartureMinutes($out, $date, $schedule);
+                $changes['late_minutes'] = $in === null
+                    ? null
+                    : $this->calculator->lateMinutes($in, $date, $schedule);
+
+                $changes['early_departure_minutes'] = $out === null
+                    ? null
+                    : $this->calculator->earlyDepartureMinutes($out, $date, $schedule);
             }
 
             $locked->forceFill($changes)->save();
@@ -327,7 +370,14 @@ final class AttendanceService
                 'reason' => trim($data['reason']),
             ]);
 
-            $this->audit->record('attendance.record_corrected', $locked, $before, $after, trim($data['reason']), $actor);
+            $this->audit->record(
+                'attendance.record_corrected',
+                $locked,
+                $before,
+                $after,
+                trim($data['reason']),
+                $actor
+            );
 
             return $adjustment;
         });
@@ -336,12 +386,16 @@ final class AttendanceService
     /**
      * Validates a manual entry, a correction or a proposed correction.
      *
+     * Attendance statuses come from the active attendance_statuses lookup records.
+     *
      * @param  array<string, mixed>  $data
      */
     public function validateEntry(array $data, string $workDate): void
     {
-        if (! in_array($data['status'] ?? null, (array) config('hr.attendance.statuses'), true)) {
-            throw new DomainException('That attendance status is not allowed.');
+        $allowedStatuses = Lookup::valuesFor('attendance_statuses');
+
+        if (! in_array($data['status'] ?? null, $allowedStatuses, true)) {
+            throw new DomainException('That attendance status is not allowed. Select an active attendance status.');
         }
 
         if (trim((string) ($data['reason'] ?? '')) === '') {
@@ -374,7 +428,10 @@ final class AttendanceService
 
     private function currentWorkDate(EmployeeProfile $employee): string
     {
-        return $this->calculator->workDateFor(now(), $this->schedules->forEmployee($employee)->snapshot());
+        return $this->calculator->workDateFor(
+            now(),
+            $this->schedules->forEmployee($employee)->snapshot()
+        );
     }
 
     private function lockedRecord(EmployeeProfile $employee, string $date): ?AttendanceRecord
@@ -390,13 +447,29 @@ final class AttendanceService
      * Recorded breaks must sit inside the check-in and check-out times, and a break being closed must
      * end after it started. An open break on a finished day is allowed here: it is flagged for review.
      */
-    private function assertBreaksFit(AttendanceRecord $record, ?CarbonInterface $in, ?CarbonInterface $out, ?CarbonInterface $closingEnd): void
-    {
+    private function assertBreaksFit(
+        AttendanceRecord $record,
+        ?CarbonInterface $in,
+        ?CarbonInterface $out,
+        ?CarbonInterface $closingEnd
+    ): void {
         foreach ($record->breaks as $break) {
             $end = $break->ended_at ?? ($break->isOpen() ? $closingEnd : null);
 
-            if ($in === null || $break->started_at->lt($in) || ($out !== null && ($break->started_at->gt($out) || ($end !== null && $end->gt($out))))) {
-                throw new DomainException('The recorded breaks must fall between the check-in and check-out times. Adjust the times, or ask for the break to be corrected.');
+            if (
+                $in === null
+                || $break->started_at->lt($in)
+                || (
+                    $out !== null
+                    && (
+                        $break->started_at->gt($out)
+                        || ($end !== null && $end->gt($out))
+                    )
+                )
+            ) {
+                throw new DomainException(
+                    'The recorded breaks must fall between the check-in and check-out times. Adjust the times, or ask for the break to be corrected.'
+                );
             }
 
             if ($break->isOpen() && $closingEnd !== null && $closingEnd->lte($break->started_at)) {
@@ -414,8 +487,13 @@ final class AttendanceService
 
     private function assertNotOwn(EmployeeProfile $employee, User $actor): void
     {
-        if ($employee->user_id !== null && (int) $employee->user_id === (int) $actor->getKey()) {
-            throw new DomainException('You cannot add or change your own attendance this way. Clock in and out yourself, or ask your manager.');
+        if (
+            $employee->user_id !== null
+            && (int) $employee->user_id === (int) $actor->getKey()
+        ) {
+            throw new DomainException(
+                'You cannot add or change your own attendance this way. Clock in and out yourself, or ask your manager.'
+            );
         }
     }
 

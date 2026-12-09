@@ -55,8 +55,8 @@ class ProjectMilestoneController extends AccessController
             'title' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:2000'],
             'due_date' => ['nullable', 'date'],
-            // Weight in the project's progress; 1 = counts like any other item.
-            'progress_weight' => ['nullable', 'numeric', 'gt:0', 'max:1000'],
+            // Weight in the project's progress (1–100); 1 = counts like any other item.
+            'progress_weight' => ['nullable', 'integer', 'min:1', 'max:100'],
             'status' => ['nullable', Rule::in(ProjectMilestone::STATUSES)],
         ]);
     }

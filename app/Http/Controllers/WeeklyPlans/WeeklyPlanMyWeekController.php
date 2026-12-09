@@ -83,6 +83,7 @@ class WeeklyPlanMyWeekController extends AccessController
                 'plan.project:id,project_number,name',
                 'plan.organizationalUnit:id,name',
                 'task:id,task_number,title,status',
+                'reviewer:id,name',
             ])
             ->orderBy('due_date')
             ->orderBy('id')
@@ -104,6 +105,9 @@ class WeeklyPlanMyWeekController extends AccessController
                 'progress_percent' => $c->progress_percent,
                 'check_in_notes' => $c->check_in_notes,
                 'checked_in_at' => $c->checked_in_at?->toDateTimeString(),
+                'reviewed_by' => $c->reviewer?->name,
+                'reviewed_at' => $c->reviewed_at?->toDateTimeString(),
+                'review_notes' => $c->review_notes,
                 'estimated_hours' => $c->estimated_hours,
                 'requires_evidence' => $c->requires_evidence,
                 'terminal' => $c->isTerminal(),

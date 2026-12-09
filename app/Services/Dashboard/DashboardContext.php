@@ -32,12 +32,23 @@ final class DashboardContext
         $scope = $request->query('scope', $preferences['scope'] ?? 'all');
         $unit = $request->has('unit') ? $request->integer('unit') : (int) ($preferences['unit'] ?? 0);
 
+        $hasExplicitDates = $request->exists('created_from') || $request->exists('created_to');
+        $today = CarbonImmutable::today();
+
+        $createdFrom = $hasExplicitDates
+            ? $request->query('created_from')
+            : $today->startOfMonth()->toDateString();
+
+        $createdTo = $hasExplicitDates
+            ? $request->query('created_to')
+            : $today->endOfMonth()->toDateString();
+
         return new self(
             $request->user(),
             $scope === 'mine',
             $unit ?: null,
-            $request->query('created_from'),
-            $request->query('created_to'),
+            is_string($createdFrom) && $createdFrom !== '' ? $createdFrom : null,
+            is_string($createdTo) && $createdTo !== '' ? $createdTo : null,
         );
     }
 
@@ -71,6 +82,7 @@ final class DashboardContext
 
     /**
      * @template TModel of \Illuminate\Database\Eloquent\Model
+     *
      * @param  Builder<TModel>  $query
      * @return Builder<TModel>
      */

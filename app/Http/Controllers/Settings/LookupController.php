@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Lead;
 use App\Models\LeadSource;
 use App\Models\Lookup;
+use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -364,6 +365,7 @@ class LookupController extends Controller
             'title' => 'Operations · Tasks & Projects',
             'nav' => [
                 ['label' => 'All Tasks', 'href' => '/tasks', 'exact' => true],
+                ['label' => 'Categories & Weights', 'href' => '/tasks/categories'],
                 ['label' => 'Priorities', 'href' => '/tasks/priorities'],
             ],
             'breadcrumbs' => [
@@ -758,21 +760,21 @@ class LookupController extends Controller
         return back()->with('status', 'Item deleted.');
     }
 
-    private function authorizeAccess(Request $request, string $type): void
+    public static function canAccessType(?User $user, string $type): bool
     {
-        $user = $request->user();
         if (! $user) {
-            abort(403);
+            return false;
         }
 
         if ($user->can('crm_settings.manage') || $user->can('system_settings.update') || $user->can('workflow.manage')) {
-            return;
+            return true;
         }
 
-        $allowed = match ($type) {
+        return match ($type) {
             'lead_sources', 'lead_statuses' => $user->can('crm_leads.manage_settings'),
             'organization_types', 'industries' => $user->can('crm_organizations.manage_settings'),
-            'customer_account_statuses', 'document_categories', 'school_types', 'school_document_types' => $user->can('crm_customers.manage_settings') || $user->can('crm_customers.update'),
+            'customer_account_statuses', 'document_categories' => $user->can('crm_customers.manage_settings') || $user->can('crm_customers.update'),
+            'school_types', 'school_document_types' => $user->can('crm_customers.manage_settings') || $user->can('crm_customers.update') || $user->can('crm_customers.view'),
             'closed_lost_reasons', 'product_types', 'product_tiers' => $user->can('crm_opportunities.manage_settings') || $user->can('crm_settings.view') || $user->can('crm_opportunities.view'),
             'campaign_types', 'campaign_statuses' => $user->can('crm_campaigns.manage_settings'),
             'activity_types', 'activity_statuses' => $user->can('crm_activities.manage_settings'),
@@ -783,17 +785,10 @@ class LookupController extends Controller
             'attendance_statuses' => $user->can('attendance.manage_settings') || $user->can('attendance.manage'),
             default => false,
         };
-
-        if ($allowed) {
-            return;
-        }
-
-        abort(403);
     }
 
-    private function canManage(Request $request, string $type): bool
+    public static function canManageType(?User $user, string $type): bool
     {
-        $user = $request->user();
         if (! $user) {
             return false;
         }
@@ -818,36 +813,18 @@ class LookupController extends Controller
         };
     }
 
+    private function authorizeAccess(Request $request, string $type): void
+    {
+        abort_unless(self::canAccessType($request->user(), $type), 403);
+    }
+
+    private function canManage(Request $request, string $type): bool
+    {
+        return self::canManageType($request->user(), $type);
+    }
+
     private function authorizeManage(Request $request, string $type): void
     {
-        $user = $request->user();
-        if (! $user) {
-            abort(403);
-        }
-
-        if ($user->can('crm_settings.manage') || $user->can('system_settings.update') || $user->can('workflow.manage')) {
-            return;
-        }
-
-        $allowed = match ($type) {
-            'lead_sources', 'lead_statuses' => $user->can('crm_leads.manage_settings'),
-            'organization_types', 'industries' => $user->can('crm_organizations.manage_settings'),
-            'customer_account_statuses', 'document_categories', 'school_types', 'school_document_types' => $user->can('crm_customers.manage_settings') || $user->can('crm_customers.update'),
-            'closed_lost_reasons', 'product_types', 'product_tiers' => $user->can('crm_opportunities.manage_settings') || $user->can('crm_settings.view') || $user->can('crm_opportunities.view'),
-            'campaign_types', 'campaign_statuses' => $user->can('crm_campaigns.manage_settings'),
-            'activity_types', 'activity_statuses' => $user->can('crm_activities.manage_settings'),
-            'priorities' => $user->can('tasks.manage_settings') || $user->can('tasks.manage'),
-            'risk_categories' => $user->can('projects.manage_settings') || $user->can('projects.manage_risks') || $user->can('projects.manage'),
-            'ticket_kinds', 'ticket_priorities', 'ticket_severities' => $user->can('tickets.manage_settings') || $user->can('tickets.manage_types'),
-            'commitment_statuses' => $user->can('weekly_plans.manage_settings') || $user->can('weekly_plans.manage'),
-            'attendance_statuses' => $user->can('attendance.manage_settings') || $user->can('attendance.manage'),
-            default => false,
-        };
-
-        if ($allowed) {
-            return;
-        }
-
-        abort(403);
+        abort_unless(self::canManageType($request->user(), $type), 403);
     }
 }

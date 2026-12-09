@@ -30,6 +30,7 @@ return [
     'unit.member_roles_updated' => ['module' => 'unit', 'label' => 'Member roles updated', 'severity' => 'info', 'sensitive' => true, 'retention' => 'security'],
     'unit.primary_unit_assigned' => ['module' => 'unit', 'label' => 'Primary unit assigned', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'unit.member_removed' => ['module' => 'unit', 'label' => 'Member removed', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'unit.member_moved' => ['module' => 'unit', 'label' => 'Member moved to child unit', 'severity' => 'info', 'sensitive' => true, 'retention' => 'security'],
 
     // cross_unit_access
     'cross_unit_access.created' => ['module' => 'cross_unit_access', 'label' => 'Created', 'severity' => 'info', 'sensitive' => true, 'retention' => 'security'],
@@ -149,6 +150,11 @@ return [
     // task
     'task.created' => ['module' => 'task', 'label' => 'Created', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'task.updated' => ['module' => 'task', 'label' => 'Updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'task.reviewer_assigned' => ['module' => 'task', 'label' => 'Reviewer assigned', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'task.estimated' => ['module' => 'task', 'label' => 'Sized (category, weight or effort)', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'task_category.created' => ['module' => 'task', 'label' => 'Task category created', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'task_category.updated' => ['module' => 'task', 'label' => 'Task category updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'task_category.deleted' => ['module' => 'task', 'label' => 'Task category deleted', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'task.deadline_requested' => ['module' => 'task', 'label' => 'Deadline requested', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'task.deadline_approved' => ['module' => 'task', 'label' => 'Deadline approved', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'task.deadline_rejected' => ['module' => 'task', 'label' => 'Deadline rejected', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
@@ -235,6 +241,27 @@ return [
     'weekly_plan.evidence_downloaded' => ['module' => 'weekly_plan', 'label' => 'Weekly plan evidence downloaded', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'weekly_plan.deleted' => ['module' => 'weekly_plan', 'label' => 'Weekly plan deleted', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
 
+    // monthly_plan
+    'monthly_plan.created' => ['module' => 'monthly_plan', 'label' => 'Created', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'monthly_plan.updated' => ['module' => 'monthly_plan', 'label' => 'Updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'monthly_plan.commitment_amended' => ['module' => 'monthly_plan', 'label' => 'Commitment amended', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'monthly_plan.commitment_removed' => ['module' => 'monthly_plan', 'label' => 'Commitment removed', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'monthly_plan.closed' => ['module' => 'monthly_plan', 'label' => 'Closed', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'monthly_plan.commitment_check_in' => ['module' => 'monthly_plan', 'label' => 'Commitment check in', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'monthly_plan.commitment_actual_updated' => ['module' => 'monthly_plan', 'label' => 'Commitment actual updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'monthly_plan.evidence_added' => ['module' => 'monthly_plan', 'label' => 'Evidence added', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'monthly_plan.evidence_removed' => ['module' => 'monthly_plan', 'label' => 'Evidence removed', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'monthly_plan.status_changed' => ['module' => 'monthly_plan', 'label' => 'Status changed', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'monthly_plan.commitment_status' => ['module' => 'monthly_plan', 'label' => 'Commitment status', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'monthly_plan.commitment_dependency_added' => ['module' => 'monthly_plan', 'label' => 'Commitment dependency added', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'monthly_plan.commitment_dependency_removed' => ['module' => 'monthly_plan', 'label' => 'Commitment dependency removed', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'monthly_plan.report_created' => ['module' => 'monthly_plan', 'label' => 'Report created', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'monthly_plan.report_submitted' => ['module' => 'monthly_plan', 'label' => 'Report submitted', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'monthly_plan.report_approved' => ['module' => 'monthly_plan', 'label' => 'Report approved', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'monthly_plan.report_returned' => ['module' => 'monthly_plan', 'label' => 'Report returned', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'monthly_plan.evidence_downloaded' => ['module' => 'monthly_plan', 'label' => 'Monthly plan evidence downloaded', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'monthly_plan.deleted' => ['module' => 'monthly_plan', 'label' => 'Monthly plan deleted', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+
     // workflow
     'workflow.created' => ['module' => 'workflow', 'label' => 'Workflow created', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'workflow.updated' => ['module' => 'workflow', 'label' => 'Workflow updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
@@ -259,6 +286,7 @@ return [
     // system_settings
     'system_settings.updated' => ['module' => 'system_settings', 'label' => 'Updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'system_settings.reset' => ['module' => 'system_settings', 'label' => 'Reset', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'executive_digest.settings_updated' => ['module' => 'executive_digest', 'label' => 'Settings updated', 'severity' => 'info', 'sensitive' => true, 'retention' => 'security'],
 
     // customer
     'customer.created' => ['module' => 'customer', 'label' => 'Created', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
@@ -530,6 +558,9 @@ return [
     'job_title.deleted' => ['module' => 'job_title', 'label' => 'Job title deleted', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
     'job_title.restored' => ['module' => 'job_title', 'label' => 'Job title restored', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
 
+    // finance_setup
+    'finance_setup.initialized' => ['module' => 'finance_settings', 'label' => 'Finance setup initialized', 'severity' => 'notice', 'sensitive' => true, 'retention' => 'operational'],
+
     // finance_account
     'finance_account.created' => ['module' => 'finance_account', 'label' => 'Finance account created', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
     'finance_account.updated' => ['module' => 'finance_account', 'label' => 'Finance account updated', 'severity' => 'info', 'sensitive' => true, 'retention' => 'operational'],
@@ -796,4 +827,20 @@ return [
     'revenue_target_allocation.created' => ['module' => 'finance_fiscal_period', 'label' => 'Revenue target allocation created', 'severity' => 'info', 'sensitive' => true, 'retention' => 'financial'],
     'revenue_target_allocation.updated' => ['module' => 'finance_fiscal_period', 'label' => 'Revenue target allocation updated', 'severity' => 'info', 'sensitive' => true, 'retention' => 'financial'],
     'revenue_target_allocation.deleted' => ['module' => 'finance_fiscal_period', 'label' => 'Revenue target allocation deleted', 'severity' => 'info', 'sensitive' => true, 'retention' => 'financial'],
+
+    // project_task_escalation
+    'project_task_escalation.created' => ['module' => 'project', 'label' => 'Task escalation created', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'project_task_escalation.updated' => ['module' => 'project', 'label' => 'Task escalation updated', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'project_task_escalation.deleted' => ['module' => 'project', 'label' => 'Task escalation deleted', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'project_task_escalation.submitted' => ['module' => 'project', 'label' => 'Curated task escalated to Operations Manager', 'severity' => 'notice', 'sensitive' => false, 'retention' => 'operational'],
+    'project_task_escalation.withdrawn' => ['module' => 'project', 'label' => 'Task escalation withdrawn', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'project_task_escalation.reviewed' => ['module' => 'project', 'label' => 'Task escalation reviewed by Operations Manager', 'severity' => 'notice', 'sensitive' => false, 'retention' => 'operational'],
+    'project_task_escalation.pinned' => ['module' => 'project', 'label' => 'Operations monitoring item pin toggled', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+
+    // project_monitoring_question
+    'project_monitoring_question.created' => ['module' => 'project', 'label' => 'Operations monitoring question asked', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'project_monitoring_question.updated' => ['module' => 'project', 'label' => 'Operations monitoring question answered', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'project_monitoring_question.deleted' => ['module' => 'project', 'label' => 'Operations monitoring question deleted', 'severity' => 'info', 'sensitive' => false, 'retention' => 'operational'],
+    'project_monitoring_question.asked' => ['module' => 'project', 'label' => 'Operations Manager asked a monitoring question', 'severity' => 'notice', 'sensitive' => false, 'retention' => 'operational'],
+    'project_monitoring_question.answered' => ['module' => 'project', 'label' => 'Project Lead answered a monitoring question (locked)', 'severity' => 'notice', 'sensitive' => false, 'retention' => 'operational'],
 ];

@@ -33,6 +33,7 @@ type RolesPageProps = {
 
 const columns: YajraColumn[] = [
     { data: 'name', title: 'Role' },
+    { data: 'owner_unit_label', title: 'Hierarchy', searchable: false, orderable: false },
     { data: 'data_scope_label', title: 'Reach', searchable: false },
     { data: 'permissions_count', title: 'Permissions', searchable: false },
     { data: 'users_count', title: 'People', searchable: false },

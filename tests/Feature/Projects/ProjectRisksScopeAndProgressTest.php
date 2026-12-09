@@ -269,7 +269,9 @@ class ProjectRisksScopeAndProgressTest extends TestCase
 
         $this->actingAs($manager)->post("/projects/{$project->id}/milestones", ['title' => 'M', 'status' => 'pending', 'progress_weight' => 0])->assertSessionHasErrors('progress_weight');
         $this->actingAs($manager)->post("/projects/{$project->id}/milestones", ['title' => 'M', 'status' => 'pending', 'progress_weight' => -2])->assertSessionHasErrors('progress_weight');
-        $this->actingAs($manager)->post("/projects/{$project->id}/milestones", ['title' => 'M', 'status' => 'pending', 'progress_weight' => 2.5])->assertRedirect();
-        $this->assertEquals(2.5, (float) $project->milestones()->first()->progress_weight);
+        $this->actingAs($manager)->post("/projects/{$project->id}/milestones", ['title' => 'M', 'status' => 'pending', 'progress_weight' => 101])->assertSessionHasErrors('progress_weight');
+        $this->actingAs($manager)->post("/projects/{$project->id}/milestones", ['title' => 'M', 'status' => 'pending', 'progress_weight' => 2.5])->assertSessionHasErrors('progress_weight');
+        $this->actingAs($manager)->post("/projects/{$project->id}/milestones", ['title' => 'M', 'status' => 'pending', 'progress_weight' => 25])->assertRedirect();
+        $this->assertSame(25, $project->milestones()->first()->progress_weight);
     }
 }

@@ -10,6 +10,7 @@ use App\Models\Lead;
 use App\Models\LeadSource;
 use App\Models\Opportunity;
 use App\Models\Organization;
+use App\Services\Crm\LeadIntakeService;
 use Database\Seeders\CrmReferenceSeeder;
 use Database\Seeders\LookupSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -60,6 +61,34 @@ class LeadIntakeAndConversionTest extends TestCase
         $this->assertSame('Doe', $contact->last_name);
         $this->assertSame('john.doe@test.local', $contact->email);
         $this->assertNull($contact->organization_id);
+    }
+
+    public function test_omitting_entry_mode_still_requires_email_or_phone(): void
+    {
+        $user = $this->crmUser();
+
+        $this->actingAs($user)->post('/crm/leads', [
+            'first_name' => 'No',
+            'last_name' => 'Contact',
+            'source_id' => $this->source->id,
+        ])->assertSessionHasErrors('email');
+
+        $this->assertSame(0, Lead::query()->count());
+    }
+
+    public function test_omitting_entry_mode_with_a_phone_creates_a_new_person(): void
+    {
+        $user = $this->crmUser();
+
+        $this->actingAs($user)->post('/crm/leads', [
+            'first_name' => 'Phone',
+            'last_name' => 'Only',
+            'phone' => '+15559998877',
+            'source_id' => $this->source->id,
+        ])->assertRedirect();
+
+        $lead = Lead::query()->where('phone', '+15559998877')->firstOrFail();
+        $this->assertNotNull($lead->contact_id);
     }
 
     public function test_mode_b_existing_contact_links_lead_and_inherits_organization(): void
@@ -175,6 +204,227 @@ class LeadIntakeAndConversionTest extends TestCase
         ]);
 
         $response->assertSessionHasErrors('organization_id');
+    }
+
+    public function test_confirmed_link_attaches_an_unaffiliated_contact_to_the_organization(): void
+    {
+        $user = $this->crmUser();
+
+        $org = Organization::factory()->create(['owner_id' => $user->id]);
+        $contact = Contact::factory()->create(['organization_id' => null, 'owner_id' => $user->id]);
+
+        $this->actingAs($user)->post('/crm/leads', [
+            'entry_mode' => 'existing_contact',
+            'contact_id' => $contact->id,
+            'organization_id' => $org->id,
+            'link_contact_to_organization' => true,
+            'source_id' => $this->source->id,
+        ])->assertRedirect();
+
+        $this->assertSame($org->id, $contact->fresh()->organization_id);
+    }
+
+    public function test_unconfirmed_link_is_rejected_and_leaves_the_contact_unlinked(): void
+    {
+        $user = $this->crmUser();
+
+        $org = Organization::factory()->create(['owner_id' => $user->id]);
+        $contact = Contact::factory()->create(['organization_id' => null, 'owner_id' => $user->id]);
+
+        $this->actingAs($user)->post('/crm/leads', [
+            'entry_mode' => 'existing_contact',
+            'contact_id' => $contact->id,
+            'organization_id' => $org->id,
+            'source_id' => $this->source->id,
+        ])->assertSessionHasErrors('link_contact_to_organization');
+
+        $this->assertNull($contact->fresh()->organization_id);
+    }
+
+    public function test_validate_consistency_never_writes_even_when_the_link_is_confirmed(): void
+    {
+        $user = $this->crmUser();
+
+        $org = Organization::factory()->create(['owner_id' => $user->id]);
+        $contact = Contact::factory()->create(['organization_id' => null, 'owner_id' => $user->id]);
+        $service = app(LeadIntakeService::class);
+
+        $data = ['link_contact_to_organization' => true];
+
+        // Validation alone must stay side-effect free so it can be reused for dry runs.
+        $service->validateConsistency($contact, $org, null, $data);
+        $this->assertNull($contact->fresh()->organization_id);
+
+        $service->applyConfirmedContactLink($contact, $org, $data);
+        $this->assertSame($org->id, $contact->fresh()->organization_id);
+
+        // Re-applying is a no-op.
+        $service->applyConfirmedContactLink($contact->fresh(), $org, $data);
+        $this->assertSame($org->id, $contact->fresh()->organization_id);
+    }
+
+    public function test_new_person_can_create_an_organization_inline(): void
+    {
+        $user = $this->crmUser();
+        $before = Organization::query()->count();
+
+        $this->actingAs($user)->post('/crm/leads', [
+            'entry_mode' => 'new_person',
+            'first_name' => 'Inline',
+            'last_name' => 'Org',
+            'email' => 'inline.org@test.local',
+            'create_organization_now' => true,
+            'organization_name' => 'Inline Holdings',
+            'organization_email' => 'hello@inline.test',
+            'organization_phone' => '+15550001234',
+            'source_id' => $this->source->id,
+        ])->assertRedirect();
+
+        $this->assertSame($before + 1, Organization::query()->count());
+
+        $organization = Organization::query()->where('name', 'Inline Holdings')->firstOrFail();
+        $this->assertMatchesRegularExpression('/^ORG-\d{6}$/', (string) $organization->number);
+        $this->assertSame('hello@inline.test', $organization->email);
+        $this->assertSame('+15550001234', $organization->phone);
+        $this->assertSame($user->id, $organization->owner_id);
+
+        $lead = Lead::query()->where('email', 'inline.org@test.local')->firstOrFail();
+        $this->assertSame($organization->id, $lead->organization_id);
+        $this->assertSame($organization->id, $lead->contact?->organization_id);
+    }
+
+    public function test_inline_organization_requires_a_name(): void
+    {
+        $user = $this->crmUser();
+        $before = Organization::query()->count();
+
+        $this->actingAs($user)->post('/crm/leads', [
+            'entry_mode' => 'new_person',
+            'first_name' => 'Missing',
+            'last_name' => 'Name',
+            'email' => 'missing.name@test.local',
+            'create_organization_now' => true,
+            'source_id' => $this->source->id,
+        ])->assertSessionHasErrors('organization_name');
+
+        $this->assertSame($before, Organization::query()->count());
+        $this->assertSame(0, Lead::query()->count());
+    }
+
+    public function test_inline_organization_name_requires_the_flag(): void
+    {
+        $user = $this->crmUser();
+
+        $this->actingAs($user)->post('/crm/leads', [
+            'entry_mode' => 'new_person',
+            'first_name' => 'No',
+            'last_name' => 'Flag',
+            'email' => 'no.flag@test.local',
+            'organization_name' => 'Forgotten Holdings',
+            'source_id' => $this->source->id,
+        ])->assertSessionHasErrors('organization_name');
+
+        $this->assertSame(0, Organization::query()->where('name', 'Forgotten Holdings')->count());
+    }
+
+    public function test_permission_denial_for_creating_organizations_from_lead_form(): void
+    {
+        $this->syncPermissions();
+        $user = $this->userWithPermissions(['crm_leads.view', 'crm_leads.create']);
+        $before = Organization::query()->count();
+
+        $this->actingAs($user)->post('/crm/leads', [
+            'entry_mode' => 'new_person',
+            'first_name' => 'No',
+            'last_name' => 'OrgPerm',
+            'email' => 'noperm.org@test.local',
+            'create_organization_now' => true,
+            'organization_name' => 'Should Not Exist',
+            'source_id' => $this->source->id,
+        ])->assertSessionHasErrors('organization_name');
+
+        $this->assertSame($before, Organization::query()->count());
+    }
+
+    public function test_duplicate_email_blocks_creation_until_confirmed(): void
+    {
+        $user = $this->crmUser();
+        Lead::factory()->create(['email' => 'dupe@test.local', 'owner_id' => $user->id]);
+
+        $this->actingAs($user)->post('/crm/leads', [
+            'entry_mode' => 'new_person',
+            'first_name' => 'Dupe',
+            'last_name' => 'Person',
+            'email' => 'dupe@test.local',
+            'source_id' => $this->source->id,
+        ])->assertSessionHasErrors('confirm_duplicate');
+
+        $this->assertSame(1, Lead::query()->count());
+    }
+
+    public function test_confirmed_duplicate_creates_the_lead(): void
+    {
+        $user = $this->crmUser();
+        Lead::factory()->create(['email' => 'dupe.confirm@test.local', 'owner_id' => $user->id]);
+
+        $this->actingAs($user)->post('/crm/leads', [
+            'entry_mode' => 'new_person',
+            'first_name' => 'Dupe',
+            'last_name' => 'Confirmed',
+            'email' => 'dupe.confirm@test.local',
+            'confirm_duplicate' => true,
+            'source_id' => $this->source->id,
+        ])->assertRedirect();
+
+        $this->assertSame(2, Lead::query()->count());
+    }
+
+    public function test_duplicate_phone_blocks_creation_until_confirmed(): void
+    {
+        $user = $this->crmUser();
+        Lead::factory()->create(['phone' => '+15550009999', 'owner_id' => $user->id]);
+
+        $this->actingAs($user)->post('/crm/leads', [
+            'entry_mode' => 'new_person',
+            'first_name' => 'Phone',
+            'last_name' => 'Dupe',
+            'phone' => '+15550009999',
+            'source_id' => $this->source->id,
+        ])->assertSessionHasErrors('confirm_duplicate');
+
+        $this->assertSame(1, Lead::query()->count());
+    }
+
+    public function test_duplicate_contact_email_blocks_creation_until_confirmed(): void
+    {
+        $user = $this->crmUser();
+        Contact::factory()->create(['email' => 'known.person@test.local', 'owner_id' => $user->id]);
+
+        $this->actingAs($user)->post('/crm/leads', [
+            'entry_mode' => 'new_person',
+            'first_name' => 'Known',
+            'last_name' => 'Person',
+            'email' => 'known.person@test.local',
+            'source_id' => $this->source->id,
+        ])->assertSessionHasErrors('confirm_duplicate');
+
+        $this->assertSame(0, Lead::query()->count());
+    }
+
+    public function test_linking_an_existing_contact_is_not_treated_as_a_duplicate(): void
+    {
+        $user = $this->crmUser();
+        $contact = Contact::factory()->create(['email' => 'linked.person@test.local', 'owner_id' => $user->id]);
+
+        $this->actingAs($user)->post('/crm/leads', [
+            'entry_mode' => 'existing_contact',
+            'contact_id' => $contact->id,
+            'email' => 'linked.person@test.local',
+            'source_id' => $this->source->id,
+        ])->assertRedirect();
+
+        $this->assertSame(1, Lead::query()->count());
+        $this->assertSame($contact->id, Lead::query()->firstOrFail()->contact_id);
     }
 
     public function test_consistency_rules_inconsistent_customer_links_return_validation_errors(): void

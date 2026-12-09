@@ -30,6 +30,7 @@ export type LeaveTypeRow = {
     description: string;
     annualDays: string;
     dayCounting: string;
+    isPaid: boolean;
     requiresApproval: boolean;
     allowsHalfDay: boolean;
     requiresDocument: boolean;
@@ -40,6 +41,7 @@ type FormData = {
     code: string;
     description: string;
     annual_days: string;
+    is_paid: boolean;
     requires_approval: boolean;
     allows_half_day: boolean;
     day_counting: string;
@@ -51,6 +53,7 @@ const blank: FormData = {
     code: '',
     description: '',
     annual_days: '',
+    is_paid: true,
     requires_approval: true,
     allows_half_day: true,
     day_counting: 'working_days',
@@ -60,7 +63,6 @@ const blank: FormData = {
 type Props = {
     open: boolean;
     onOpenChange: (open: boolean) => void;
-    /** null creates a new type; a row edits it. */
     editing: LeaveTypeRow | null;
     onSaved: () => void;
 };
@@ -94,7 +96,7 @@ export default function LeaveTypeFormModal({
     onSaved,
 }: Props) {
     const form = useForm<FormData>(blank);
-    const { setData, clearErrors } = form;
+    const { clearErrors } = form;
 
     useEffect(() => {
         if (!open) {
@@ -103,7 +105,7 @@ export default function LeaveTypeFormModal({
 
         clearErrors();
 
-        setData(
+        form.setData(
             editing === null
                 ? blank
                 : {
@@ -111,6 +113,7 @@ export default function LeaveTypeFormModal({
                       code: editing.code,
                       description: editing.description,
                       annual_days: editing.annualDays,
+                      is_paid: editing.isPaid,
                       requires_approval: editing.requiresApproval,
                       allows_half_day: editing.allowsHalfDay,
                       day_counting: editing.dayCounting,
@@ -150,7 +153,8 @@ export default function LeaveTypeFormModal({
                     </DialogTitle>
 
                     <DialogDescription>
-                        Leave the allowance empty for a type with no yearly limit.
+                        Leave the allowance empty for a type with no yearly
+                        limit. Unpaid leave can be deducted from payroll.
                     </DialogDescription>
                 </DialogHeader>
 
@@ -160,7 +164,6 @@ export default function LeaveTypeFormModal({
                     className="flex min-h-0 flex-1 flex-col"
                 >
                     <div className="grid flex-1 gap-x-5 gap-y-4 overflow-y-auto px-7 pb-6 sm:grid-cols-2">
-                        {/* Name - Required */}
                         <FormField
                             label="Name"
                             htmlFor="lt_name"
@@ -178,7 +181,6 @@ export default function LeaveTypeFormModal({
                             />
                         </FormField>
 
-                        {/* Code - Required */}
                         <FormField
                             label="Code"
                             htmlFor="lt_code"
@@ -202,7 +204,42 @@ export default function LeaveTypeFormModal({
                             )}
                         </FormField>
 
-                        {/* Days per year - Optional */}
+                        <FormField
+                            label="Payment"
+                            htmlFor="lt_payment"
+                            error={form.errors.is_paid}
+                        >
+                            <Select
+                                value={form.data.is_paid ? 'paid' : 'unpaid'}
+                                onValueChange={(value) =>
+                                    form.setData('is_paid', value === 'paid')
+                                }
+                            >
+                                <SelectTrigger
+                                    id="lt_payment"
+                                    aria-invalid={Boolean(form.errors.is_paid)}
+                                >
+                                    <SelectValue />
+                                </SelectTrigger>
+
+                                <SelectContent>
+                                    <SelectItem value="paid">
+                                        Paid leave
+                                    </SelectItem>
+                                    <SelectItem value="unpaid">
+                                        Unpaid leave
+                                    </SelectItem>
+                                </SelectContent>
+                            </Select>
+
+                            {!form.errors.is_paid && (
+                                <p className="mt-1.5 text-xs text-muted-foreground">
+                                    Unpaid leave is eligible for payroll
+                                    deduction when approved.
+                                </p>
+                            )}
+                        </FormField>
+
                         <FormField
                             label="Days per year"
                             htmlFor="lt_days"
@@ -225,7 +262,6 @@ export default function LeaveTypeFormModal({
                             />
                         </FormField>
 
-                        {/* Day counting - Optional */}
                         <FormField
                             label="Day counting"
                             htmlFor="lt_counting"
@@ -250,7 +286,6 @@ export default function LeaveTypeFormModal({
                                     <SelectItem value="working_days">
                                         Working days
                                     </SelectItem>
-
                                     <SelectItem value="calendar_days">
                                         Calendar days
                                     </SelectItem>
@@ -258,7 +293,6 @@ export default function LeaveTypeFormModal({
                             </Select>
                         </FormField>
 
-                        {/* Description - Optional */}
                         <div className="sm:col-span-2">
                             <FormField
                                 label="Description"
@@ -281,7 +315,6 @@ export default function LeaveTypeFormModal({
                             </FormField>
                         </div>
 
-                        {/* Optional settings */}
                         <div className="space-y-3 sm:col-span-2">
                             {TOGGLES.map((toggle) => (
                                 <div

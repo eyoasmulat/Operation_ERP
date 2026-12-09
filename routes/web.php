@@ -23,6 +23,7 @@ use App\Http\Controllers\Audit\AuditSummaryController;
 use App\Http\Controllers\Audit\MyActivityController;
 use App\Http\Controllers\BusinessDocumentController;
 use App\Http\Controllers\Calendar\CalendarController;
+use App\Http\Controllers\Dashboard\DashboardActionController;
 use App\Http\Controllers\Dashboard\DashboardController;
 use App\Http\Controllers\Documents\DocumentExportController;
 use App\Http\Controllers\DocumentTaxonomyController;
@@ -36,6 +37,7 @@ use App\Http\Controllers\Employees\EmployeeTrainingController;
 use App\Http\Controllers\Employees\LifecycleTemplateExportController;
 use App\Http\Controllers\EmployeeShareController;
 use App\Http\Controllers\EmployeeTableController;
+use App\Http\Controllers\ExecutiveDigestSettingsController;
 use App\Http\Controllers\Hr\JobTitleController;
 use App\Http\Controllers\Leave\HolidayController;
 use App\Http\Controllers\Leave\HolidayTableController;
@@ -51,13 +53,37 @@ use App\Http\Controllers\Meetings\MeetingExportController;
 use App\Http\Controllers\Meetings\MeetingNoteController;
 use App\Http\Controllers\Meetings\MeetingNoteTableController;
 use App\Http\Controllers\Meetings\MeetingTableController;
+use App\Http\Controllers\MonthlyPlans\MonthlyCommitmentController;
+use App\Http\Controllers\MonthlyPlans\MonthlyCommitmentDependencyController;
+use App\Http\Controllers\MonthlyPlans\MonthlyCommitmentEvidenceController;
+use App\Http\Controllers\MonthlyPlans\MonthlyPlanController;
+use App\Http\Controllers\MonthlyPlans\MonthlyPlanExportController;
+use App\Http\Controllers\MonthlyPlans\MonthlyPlanMyMonthController;
+use App\Http\Controllers\MonthlyPlans\MonthlyPlanReportController;
+use App\Http\Controllers\MonthlyPlans\MonthlyPlanReportExportController;
+use App\Http\Controllers\MonthlyPlans\MonthlyPlanReportTableController;
+use App\Http\Controllers\MonthlyPlans\MonthlyPlanReviewController;
+use App\Http\Controllers\MonthlyPlans\MonthlyPlanRollupController;
+use App\Http\Controllers\MonthlyPlans\MonthlyPlanTableController;
 use App\Http\Controllers\MyEmployeeProfileController;
+use App\Http\Controllers\Notifications\MessagingChannelController;
 use App\Http\Controllers\Notifications\NotificationController;
 use App\Http\Controllers\Notifications\NotificationPreferenceController;
 use App\Http\Controllers\Notifications\NotificationSettingsController;
+use App\Http\Controllers\Operations\OperationsCommandController;
 use App\Http\Controllers\Organization\OrgUnitExportController;
 use App\Http\Controllers\OrganizationalUnitController;
 use App\Http\Controllers\OrganizationalUnitTypeController;
+use App\Http\Controllers\Payroll\ComponentNameController;
+use App\Http\Controllers\Payroll\EmployeeSalaryComponentController;
+use App\Http\Controllers\Payroll\EmployeeSalaryController;
+use App\Http\Controllers\Payroll\MonthlyPayrollController;
+use App\Http\Controllers\Payroll\PayrollApprovalController;
+use App\Http\Controllers\Payroll\PayrollCalculationBaseController;
+use App\Http\Controllers\Payroll\PayrollHistoryController;
+use App\Http\Controllers\Payroll\PayrollPreviewController;
+use App\Http\Controllers\Payroll\PayrollStatutoryConfigurationController;
+use App\Http\Controllers\Payroll\SalaryComponentController;
 use App\Http\Controllers\Performance\EmployeePerformanceController;
 use App\Http\Controllers\Performance\MyPerformanceController;
 use App\Http\Controllers\Performance\PerformanceCriteriaController;
@@ -80,12 +106,15 @@ use App\Http\Controllers\Projects\ProjectMilestoneController;
 use App\Http\Controllers\Projects\ProjectRiskController;
 use App\Http\Controllers\Projects\ProjectScopeChangeController;
 use App\Http\Controllers\Projects\ProjectTableController;
+use App\Http\Controllers\Projects\ProjectTaskEscalationController;
+use App\Http\Controllers\Projects\ProjectTaskEscalationTableController;
 use App\Http\Controllers\Search\GlobalSearchController;
 use App\Http\Controllers\Settings\LookupController;
 use App\Http\Controllers\Settings\LookupExportController;
 use App\Http\Controllers\Settings\LookupTableController;
 use App\Http\Controllers\Settings\SystemSettingsController;
 use App\Http\Controllers\Tasks\TaskAttachmentController;
+use App\Http\Controllers\Tasks\TaskCategoryController;
 use App\Http\Controllers\Tasks\TaskChecklistController;
 use App\Http\Controllers\Tasks\TaskCommentController;
 use App\Http\Controllers\Tasks\TaskController;
@@ -100,6 +129,7 @@ use App\Http\Controllers\Tickets\TicketSettingsController;
 use App\Http\Controllers\Tickets\TicketTableController;
 use App\Http\Controllers\Tickets\TicketTypeController;
 use App\Http\Controllers\Timesheets\TimesheetController;
+use App\Http\Controllers\Webhooks\TelegramWebhookController;
 use App\Http\Controllers\WeeklyPlans\WeeklyCommitmentController;
 use App\Http\Controllers\WeeklyPlans\WeeklyCommitmentDependencyController;
 use App\Http\Controllers\WeeklyPlans\WeeklyCommitmentEvidenceController;
@@ -119,6 +149,7 @@ use App\Models\AttendanceRecord;
 use App\Models\EmployeeProfile;
 use App\Models\Meeting;
 use App\Models\MeetingNote;
+use App\Models\MonthlyPlan;
 use App\Models\OrganizationalUnit;
 use App\Models\PerformanceCycle;
 use App\Models\PerformanceDevelopmentPlan;
@@ -148,6 +179,14 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
     Route::put('/dashboard/layout', [DashboardController::class, 'saveLayout'])->name('dashboard.layout.save');
     Route::delete('/dashboard/layout', [DashboardController::class, 'resetLayout'])->name('dashboard.layout.reset');
     Route::put('/dashboard/defaults', [DashboardController::class, 'saveDefault'])->name('dashboard.defaults.save');
+    Route::post('/dashboard/actions/weekly-plans/{weeklyPlan}/approve', [DashboardActionController::class, 'approveWeeklyPlan'])
+        ->whereNumber('weeklyPlan')->name('dashboard.actions.weekly-plans.approve');
+    Route::post('/dashboard/actions/commitments/{commitment}/approve', [DashboardActionController::class, 'approveCommitment'])
+        ->whereNumber('commitment')->name('dashboard.actions.commitments.approve');
+    Route::post('/dashboard/actions/leave/{leaveRequest}/approve', [DashboardActionController::class, 'approveLeave'])
+        ->whereNumber('leaveRequest')->name('dashboard.actions.leave.approve');
+    Route::post('/dashboard/actions/requisitions/{requisition}/approve', [DashboardActionController::class, 'approveRequisition'])
+        ->whereNumber('requisition')->name('dashboard.actions.requisitions.approve');
 
     // Global ⌘K palette. Every source applies its own list visibility rule, so this
     // route deliberately carries no module-level permission of its own.
@@ -264,6 +303,9 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
         Route::get('/', [NotificationController::class, 'index'])
             ->name('index');
 
+        Route::get('/pulse', [NotificationController::class, 'pulse'])
+            ->name('pulse');
+
         Route::post('/read-all', [NotificationController::class, 'markAllRead'])
             ->name('read-all');
 
@@ -272,6 +314,22 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
 
         Route::put('/preferences', [NotificationPreferenceController::class, 'update'])
             ->name('preferences.update');
+
+        Route::prefix('messaging')->name('messaging.')->group(function (): void {
+            Route::post('/telegram/start', [MessagingChannelController::class, 'startTelegram'])
+                ->name('telegram.start');
+            Route::post('/telegram/verify', [MessagingChannelController::class, 'verifyTelegram'])
+                ->name('telegram.verify');
+            Route::post('/whatsapp', [MessagingChannelController::class, 'saveWhatsApp'])
+                ->name('whatsapp.save');
+            Route::post('/{channel}/toggle-briefing', [MessagingChannelController::class, 'toggleBriefing'])
+                ->name('toggle-briefing');
+            Route::post('/{channel}/test', [MessagingChannelController::class, 'sendTestBriefing'])
+                ->middleware('throttle:5,1')
+                ->name('test');
+            Route::delete('/{channel}', [MessagingChannelController::class, 'disconnect'])
+                ->name('disconnect');
+        });
 
         Route::get('/settings', [NotificationSettingsController::class, 'edit'])
             ->middleware('can:notifications.manage')
@@ -286,6 +344,16 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
     });
 
     Route::prefix('settings/system')->name('settings.system.')->group(function (): void {
+        Route::get('/executive-digest', [ExecutiveDigestSettingsController::class, 'index'])
+            ->middleware('can:system_settings.view')
+            ->name('executive-digest.index');
+        Route::put('/executive-digest', [ExecutiveDigestSettingsController::class, 'update'])
+            ->middleware('can:system_settings.update')
+            ->name('executive-digest.update');
+        Route::post('/executive-digest/test', [ExecutiveDigestSettingsController::class, 'sendTest'])
+            ->middleware(['can:system_settings.update', 'throttle:5,1'])
+            ->name('executive-digest.test');
+
         Route::middleware('can:system_settings.view')->group(function (): void {
             Route::get('/', [SystemSettingsController::class, 'show'])->name('index');
             Route::get('/{group}', [SystemSettingsController::class, 'show'])->where('group', '[a-z_]+')->name('show');
@@ -393,6 +461,11 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
             ->can('update', 'unit')
             ->name('members.store');
 
+        Route::post('/{unit}/members/{membership}/transfer', [OrganizationalUnitController::class, 'transferMember'])
+            ->whereNumber('membership')
+            ->can('update', 'unit')
+            ->name('members.transfer');
+
         Route::post('/{unit}/members/{membership}/end', [OrganizationalUnitController::class, 'endMember'])
             ->scopeBindings()
             ->can('update', 'unit')
@@ -400,20 +473,21 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
 
         Route::put('/{unit}/members/{membership}/roles', [OrganizationalUnitController::class, 'updateMemberRoles'])
             ->scopeBindings()
-            ->can('update', 'unit')
+            ->can('assignRoles', 'unit')
             ->name('members.roles.update');
     });
 
     // Roles assigned to everyone in a unit.
     Route::prefix('organization/units')
         ->name('organization.units.')
-        ->middleware('can:roles.assign')
         ->group(function (): void {
             Route::post('/{unit}/roles', [UnitRoleController::class, 'store'])
+                ->can('assignRoles', 'unit')
                 ->name('roles.store');
 
             Route::post('/{unit}/roles/{grant}/revoke', [UnitRoleController::class, 'revoke'])
                 ->whereNumber('grant')
+                ->can('assignRoles', 'unit')
                 ->name('roles.revoke');
         });
 
@@ -474,6 +548,347 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
     // My profile.
     Route::get('/me/employee', MyEmployeeProfileController::class)
         ->name('employees.mine');
+
+    Route::prefix('hr/payroll/employee-salaries')
+        ->name('hr.payroll.employee-salaries.')
+        ->group(function (): void {
+            Route::get('/', [EmployeeSalaryController::class, 'index'])
+                ->middleware('can:payroll.view')
+                ->name('index');
+
+            Route::get('/data', [EmployeeSalaryController::class, 'data'])
+                ->middleware('can:payroll.view')
+                ->name('data');
+
+            Route::post('/', [EmployeeSalaryController::class, 'store'])
+                ->middleware('can:payroll.manage_salaries')
+                ->name('store');
+
+            Route::put('/{salary}', [EmployeeSalaryController::class, 'update'])
+                ->whereNumber('salary')
+                ->middleware('can:payroll.manage_salaries')
+                ->name('update');
+        });
+    // Salary component configuration.
+    Route::prefix('hr/payroll/salary-components')
+        ->name('hr.payroll.salary-components.')
+        ->group(function (): void {
+            Route::get('/', [SalaryComponentController::class, 'index'])
+                ->middleware('can:payroll.view')
+                ->name('index');
+
+            Route::get('/data', [SalaryComponentController::class, 'data'])
+                ->middleware('can:payroll.view')
+                ->name('data');
+
+            Route::post('/', [SalaryComponentController::class, 'store'])
+                ->middleware('can:payroll.manage_components')
+                ->name('store');
+
+            Route::put('/{component}', [SalaryComponentController::class, 'update'])
+                ->whereNumber('component')
+                ->middleware('can:payroll.manage_components')
+                ->name('update');
+
+            Route::patch('/{component}/toggle', [SalaryComponentController::class, 'toggle'])
+                ->whereNumber('component')
+                ->middleware('can:payroll.manage_components')
+                ->name('toggle');
+        });
+    // Employee salary component assignments.
+    Route::prefix('hr/payroll/employee-salary-components')
+        ->name('hr.payroll.employee-salary-components.')
+        ->group(function (): void {
+            Route::get('/', [EmployeeSalaryComponentController::class, 'index'])
+                ->middleware('can:payroll.view')
+                ->name('index');
+
+            Route::get('/data', [EmployeeSalaryComponentController::class, 'data'])
+                ->middleware('can:payroll.view')
+                ->name('data');
+
+            Route::post('/', [EmployeeSalaryComponentController::class, 'store'])
+                ->middleware('can:payroll.manage_components')
+                ->name('store');
+
+            Route::put('/{assignment}', [EmployeeSalaryComponentController::class, 'update'])
+                ->middleware('can:payroll.manage_components')
+                ->name('update');
+
+            Route::patch('/{assignment}/toggle', [EmployeeSalaryComponentController::class, 'toggle'])
+                ->middleware('can:payroll.manage_components')
+                ->name('toggle');
+        });
+    Route::prefix('hr/payroll')->name('hr.payroll.')->group(function () {
+        Route::get('/component-names', [ComponentNameController::class, 'index'])
+            ->middleware('can:payroll.view')
+            ->name('component-names.index');
+        Route::get(
+            '/component-names/data',
+            [ComponentNameController::class, 'data']
+        )->name('component-names.data')
+            ->middleware('can:payroll.view');
+        Route::post('/component-names', [ComponentNameController::class, 'store'])
+            ->middleware('can:payroll.manage_components')
+            ->name('component-names.store');
+
+        Route::put('/component-names/{componentName}', [ComponentNameController::class, 'update'])
+            ->middleware('can:payroll.manage_components')
+            ->name('component-names.update');
+
+        Route::patch('/component-names/{componentName}/toggle', [ComponentNameController::class, 'toggle'])
+            ->middleware('can:payroll.manage_components')
+            ->name('component-names.toggle');
+
+    });
+
+    // Payroll calculation base configuration.
+    Route::prefix('hr/payroll/calculation-bases')
+        ->name('hr.payroll.calculation-bases.')
+        ->group(function (): void {
+            Route::get('/', [PayrollCalculationBaseController::class, 'index'])
+                ->middleware('can:payroll.view')
+                ->name('index');
+
+            Route::get('/data', [PayrollCalculationBaseController::class, 'data'])
+                ->middleware('can:payroll.view')
+                ->name('data');
+
+            Route::post('/', [PayrollCalculationBaseController::class, 'store'])
+                ->middleware('can:payroll.manage_components')
+                ->name('store');
+
+            Route::put('/{calculationBase}', [
+                PayrollCalculationBaseController::class,
+                'update',
+            ])
+                ->whereNumber('calculationBase')
+                ->middleware('can:payroll.manage_components')
+                ->name('update');
+
+            Route::patch('/{calculationBase}/toggle', [
+                PayrollCalculationBaseController::class,
+                'toggle',
+            ])
+                ->whereNumber('calculationBase')
+                ->middleware('can:payroll.manage_components')
+                ->name('toggle');
+        });
+    // Payroll statutory income tax and pension configuration.
+    Route::prefix('hr/payroll/statutory-configuration')
+        ->name('hr.payroll.statutory-configuration.')
+        ->group(function (): void {
+
+            Route::get(
+                '/',
+                [PayrollStatutoryConfigurationController::class, 'index']
+            )
+                ->middleware('can:payroll.view')
+                ->name('index');
+
+            // Income tax schedules.
+            Route::post(
+                '/tax-schedules',
+                [PayrollStatutoryConfigurationController::class, 'storeTaxSchedule']
+            )
+                ->middleware('can:payroll.manage_tax')
+                ->name('tax-schedules.store');
+
+            Route::put(
+                '/tax-schedules/{taxSchedule}',
+                [PayrollStatutoryConfigurationController::class, 'updateTaxSchedule']
+            )
+                ->whereNumber('taxSchedule')
+                ->middleware('can:payroll.manage_tax')
+                ->name('tax-schedules.update');
+
+            Route::patch(
+                '/tax-schedules/{taxSchedule}/toggle',
+                [PayrollStatutoryConfigurationController::class, 'toggleTaxSchedule']
+            )
+                ->whereNumber('taxSchedule')
+                ->middleware('can:payroll.manage_tax')
+                ->name('tax-schedules.toggle');
+
+            // Income tax brackets.
+            Route::post(
+                '/tax-schedules/{taxSchedule}/brackets',
+                [PayrollStatutoryConfigurationController::class, 'storeTaxBracket']
+            )
+                ->whereNumber('taxSchedule')
+                ->middleware('can:payroll.manage_tax')
+                ->name('brackets.store');
+
+            Route::put(
+                '/tax-brackets/{taxBracket}',
+                [PayrollStatutoryConfigurationController::class, 'updateTaxBracket']
+            )
+                ->whereNumber('taxBracket')
+                ->middleware('can:payroll.manage_tax')
+                ->name('brackets.update');
+
+            Route::delete(
+                '/tax-brackets/{taxBracket}',
+                [PayrollStatutoryConfigurationController::class, 'deleteTaxBracket']
+            )
+                ->whereNumber('taxBracket')
+                ->middleware('can:payroll.manage_tax')
+                ->name('brackets.destroy');
+
+            // Pension settings.
+            Route::post(
+                '/pension-settings',
+                [PayrollStatutoryConfigurationController::class, 'storePensionSetting']
+            )
+                ->middleware('can:payroll.manage_pension')
+                ->name('pension-settings.store');
+
+            Route::put(
+                '/pension-settings/{pensionSetting}',
+                [PayrollStatutoryConfigurationController::class, 'updatePensionSetting']
+            )
+                ->whereNumber('pensionSetting')
+                ->middleware('can:payroll.manage_pension')
+                ->name('pension-settings.update');
+
+            Route::patch(
+                '/pension-settings/{pensionSetting}/toggle',
+                [PayrollStatutoryConfigurationController::class, 'togglePensionSetting']
+            )
+                ->whereNumber('pensionSetting')
+                ->middleware('can:payroll.manage_pension')
+                ->name('pension-settings.toggle');
+        });
+    // Payroll calculation preview.
+    Route::prefix('hr/payroll/preview')
+        ->name('hr.payroll.preview.')
+        ->group(function (): void {
+
+            Route::get(
+                '/',
+                [PayrollPreviewController::class, 'index']
+            )
+                ->middleware('can:payroll.view')
+                ->name('index');
+
+            Route::post(
+                '/calculate',
+                [PayrollPreviewController::class, 'calculate']
+            )
+                ->middleware('can:payroll.view')
+                ->name('calculate');
+            Route::post(
+                '/save',
+                [PayrollPreviewController::class, 'store']
+            )
+                ->middleware('can:payroll.save')
+                ->name('store');
+        });
+    // Monthly payroll batch processing.
+    Route::prefix('hr/payroll/monthly')
+        ->name('hr.payroll.monthly.')
+        ->group(function (): void {
+
+            Route::get(
+                '/',
+                [MonthlyPayrollController::class, 'index']
+            )
+                ->middleware('can:payroll.view')
+                ->name('index');
+
+            Route::post(
+                '/calculate',
+                [MonthlyPayrollController::class, 'calculate']
+            )
+                ->middleware('can:payroll.view')
+                ->name('calculate');
+
+            Route::post(
+                '/save',
+                [MonthlyPayrollController::class, 'save']
+            )
+                ->middleware('can:payroll.save')
+                ->name('save');
+        });
+
+    // Payroll history.
+    Route::prefix('hr/payroll/history')
+        ->name('hr.payroll.history.')
+        ->group(function (): void {
+            Route::get(
+                '/',
+                [PayrollHistoryController::class, 'index']
+            )
+                ->middleware('can:payroll.view')
+                ->name('index');
+
+            Route::get(
+                '/data',
+                [PayrollHistoryController::class, 'data']
+            )
+                ->middleware('can:payroll.view')
+                ->name('data');
+
+            Route::get(
+                '/{record}',
+                [PayrollHistoryController::class, 'show']
+            )
+                ->whereNumber('record')
+                ->middleware('can:payroll.view')
+                ->name('show');
+        });
+
+    // Payroll approval workflow.
+    Route::prefix('hr/payroll/approvals')
+        ->name('hr.payroll.approvals.')
+        ->group(function (): void {
+
+            Route::get(
+                '/',
+                [PayrollApprovalController::class, 'index']
+            )
+                ->middleware('can:payroll.view')
+                ->name('index');
+
+            Route::get(
+                '/data',
+                [PayrollApprovalController::class, 'data']
+            )
+                ->middleware('can:payroll.view')
+                ->name('data');
+
+            Route::post(
+                '/{record}/submit',
+                [PayrollApprovalController::class, 'submit']
+            )
+                ->whereNumber('record')
+                ->middleware('can:payroll.submit')
+                ->name('submit');
+
+            Route::post(
+                '/{record}/approve',
+                [PayrollApprovalController::class, 'approve']
+            )
+                ->whereNumber('record')
+                ->middleware('can:payroll.approve')
+                ->name('approve');
+
+            Route::post(
+                '/{record}/reject',
+                [PayrollApprovalController::class, 'reject']
+            )
+                ->whereNumber('record')
+                ->middleware('can:payroll.approve')
+                ->name('reject');
+
+            Route::post(
+                '/{record}/finalize',
+                [PayrollApprovalController::class, 'finalize']
+            )
+                ->whereNumber('record')
+                ->middleware('can:payroll.finalize')
+                ->name('finalize');
+        });
 
     // Employee records.
     Route::prefix('employees')->name('employees.')->group(function (): void {
@@ -756,8 +1171,37 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
     });
 
     // Project management.
+    // Operations Command Exception Radar (scoped to projects.review_escalations)
+    Route::get('/operations/command', OperationsCommandController::class)
+        ->middleware('can:projects.review_escalations')
+        ->name('operations.command');
+
     Route::prefix('projects')->name('projects.')->group(function (): void {
         Route::get('/risk-categories', fn (Request $request) => app(LookupController::class)->index($request, 'risk_categories'))->name('risk-categories');
+        Route::get('/escalations', [ProjectTaskEscalationController::class, 'index'])
+            ->name('escalations.index');
+        Route::get('/escalations/data', ProjectTaskEscalationTableController::class)
+            ->name('escalations.data');
+        Route::get('/escalations/export', [ProjectTaskEscalationController::class, 'export'])
+            ->name('escalations.export');
+        Route::get('/escalations/{escalation}', [ProjectTaskEscalationController::class, 'show'])
+            ->whereNumber('escalation')
+            ->name('escalations.show');
+        Route::post('/escalations/{escalation}/pin', [ProjectTaskEscalationController::class, 'togglePin'])
+            ->whereNumber('escalation')
+            ->middleware('can:projects.review_escalations')
+            ->name('escalations.pin');
+        Route::post('/escalations/{escalation}/review', [ProjectTaskEscalationController::class, 'review'])
+            ->whereNumber('escalation')
+            ->middleware('can:projects.review_escalations')
+            ->name('escalations.review');
+        Route::post('/escalations/{escalation}/questions', [ProjectTaskEscalationController::class, 'askQuestion'])
+            ->whereNumber('escalation')
+            ->middleware('can:projects.review_escalations')
+            ->name('escalations.questions.store');
+        Route::post('/escalations/{escalation}/questions/{question}/answer', [ProjectTaskEscalationController::class, 'answerQuestion'])
+            ->whereNumber('escalation')->whereNumber('question')
+            ->name('escalations.questions.answer');
         Route::get('/', [ProjectController::class, 'index'])
             ->can('viewAny', Project::class)->name('index');
         Route::get('/data', ProjectTableController::class)
@@ -774,7 +1218,7 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
             ->whereNumber('project')->can('view', 'project')->name('show');
         Route::get('/{project}/{section}', [ProjectController::class, 'show'])
             ->whereNumber('project')
-            ->where('section', 'overview|tasks|plan|tickets|weekly-plans|meetings|risks|files|activity')
+            ->where('section', 'overview|tasks|plan|tickets|weekly-plans|meetings|risks|escalations|files|activity')
             ->can('view', 'project')->name('show.section');
         Route::get('/{project}/edit', [ProjectController::class, 'edit'])
             ->whereNumber('project')->can('update', 'project')->name('edit');
@@ -828,6 +1272,18 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
 
         Route::post('/{project}/risks', [ProjectRiskController::class, 'store'])
             ->whereNumber('project')->can('manageRisks', 'project')->name('risks.store');
+        Route::post('/{project}/escalations', [ProjectTaskEscalationController::class, 'store'])
+            ->whereNumber('project')->can('escalateTasks', 'project')->name('escalations.store');
+        Route::post('/{project}/escalations/bulk', [ProjectTaskEscalationController::class, 'bulkStore'])
+            ->whereNumber('project')->can('escalateTasks', 'project')->name('escalations.bulk');
+        Route::get('/{project}/weekly-snapshot', [ProjectTaskEscalationController::class, 'weeklySnapshot'])
+            ->whereNumber('project')->can('view', 'project')->name('weekly-snapshot');
+        Route::put('/{project}/escalations/{escalation}', [ProjectTaskEscalationController::class, 'update'])
+            ->whereNumber('project')->whereNumber('escalation')
+            ->can('escalateTasks', 'project')->name('escalations.update');
+        Route::post('/{project}/escalations/{escalation}/withdraw', [ProjectTaskEscalationController::class, 'withdraw'])
+            ->whereNumber('project')->whereNumber('escalation')
+            ->can('escalateTasks', 'project')->name('escalations.withdraw');
         Route::put('/{project}/risks/{risk}', [ProjectRiskController::class, 'update'])
             ->whereNumber('project')->whereNumber('risk')->scopeBindings()
             ->can('manageRisks', 'project')->name('risks.update');
@@ -846,8 +1302,17 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
     });
 
     // Task and deadline management.
+    Route::get('/settings/task-categories', fn () => redirect()->route('tasks.categories.index'))
+        ->middleware('can:tasks.manage_settings')->name('settings.task-categories');
+
     Route::prefix('tasks')->name('tasks.')->group(function (): void {
         Route::get('/priorities', fn (Request $request) => app(LookupController::class)->index($request, 'priorities'))->name('priorities');
+        Route::middleware('can:tasks.manage_settings')->prefix('categories')->name('categories.')->group(function (): void {
+            Route::get('/', [TaskCategoryController::class, 'index'])->name('index');
+            Route::post('/', [TaskCategoryController::class, 'store'])->name('store');
+            Route::put('/{category}', [TaskCategoryController::class, 'update'])->whereNumber('category')->name('update');
+            Route::delete('/{category}', [TaskCategoryController::class, 'destroy'])->whereNumber('category')->name('destroy');
+        });
         Route::get('/', [TaskController::class, 'index'])
             ->can('viewAny', Task::class)->name('index');
         Route::get('/data', TaskTableController::class)
@@ -868,6 +1333,8 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
             ->whereNumber('task')->can('update', 'task')->name('update');
         Route::post('/{task}/status', [TaskController::class, 'changeStatus'])
             ->whereNumber('task')->can('changeStatus', 'task')->name('status');
+        Route::post('/{task}/estimate', [TaskController::class, 'estimate'])
+            ->whereNumber('task')->can('estimate', 'task')->name('estimate');
 
         Route::post('/{task}/checklist', [TaskChecklistController::class, 'store'])
             ->whereNumber('task')->can('update', 'task')->name('checklist.store');
@@ -1122,6 +1589,108 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
         });
     });
 
+    // Monthly planning (no day-level slots).
+    Route::prefix('monthly-plans')->name('monthly-plans.')->group(function (): void {
+        Route::get('/commitment-statuses', fn (Request $request) => app(LookupController::class)->index($request, 'commitment_statuses'))->name('commitment-statuses');
+        Route::get('/', [MonthlyPlanController::class, 'index'])
+            ->can('viewAny', MonthlyPlan::class)->name('index');
+        Route::get('/data', MonthlyPlanTableController::class)
+            ->can('viewAny', MonthlyPlan::class)->name('data');
+        Route::get('/export', MonthlyPlanExportController::class)
+            ->can('viewAny', MonthlyPlan::class)->name('export');
+        Route::get('/export/download/{filename}', [MonthlyPlanExportController::class, 'download'])
+            ->can('viewAny', MonthlyPlan::class)->name('export.download');
+        Route::get('/review', MonthlyPlanReviewController::class)
+            ->can('viewAny', MonthlyPlan::class)->name('review');
+        Route::get('/my-month', MonthlyPlanMyMonthController::class)
+            ->can('viewAny', MonthlyPlan::class)->name('my-month');
+        Route::get('/rollup', MonthlyPlanRollupController::class)
+            ->can('viewAny', MonthlyPlan::class)->name('rollup');
+        Route::get('/create', [MonthlyPlanController::class, 'create'])
+            ->can('create', MonthlyPlan::class)->name('create');
+        Route::post('/', [MonthlyPlanController::class, 'store'])
+            ->can('create', MonthlyPlan::class)->name('store');
+        Route::get('/{monthlyPlan}', [MonthlyPlanController::class, 'show'])
+            ->whereNumber('monthlyPlan')->can('view', 'monthlyPlan')->name('show');
+        Route::get('/{monthlyPlan}/edit', [MonthlyPlanController::class, 'edit'])
+            ->whereNumber('monthlyPlan')->can('update', 'monthlyPlan')->name('edit');
+        Route::put('/{monthlyPlan}', [MonthlyPlanController::class, 'update'])
+            ->whereNumber('monthlyPlan')->can('update', 'monthlyPlan')->name('update');
+        Route::post('/{monthlyPlan}/submit', [MonthlyPlanController::class, 'submit'])
+            ->whereNumber('monthlyPlan')->name('submit');
+        Route::post('/{monthlyPlan}/approve', [MonthlyPlanController::class, 'approve'])
+            ->whereNumber('monthlyPlan')->name('approve');
+        Route::post('/{monthlyPlan}/return', [MonthlyPlanController::class, 'returnPlan'])
+            ->whereNumber('monthlyPlan')->name('return');
+        Route::post('/{monthlyPlan}/cancel', [MonthlyPlanController::class, 'cancel'])
+            ->whereNumber('monthlyPlan')->name('cancel');
+        Route::post('/{monthlyPlan}/close', [MonthlyPlanController::class, 'close'])
+            ->whereNumber('monthlyPlan')->name('close');
+
+        Route::post('/{monthlyPlan}/commitments', [MonthlyCommitmentController::class, 'store'])
+            ->whereNumber('monthlyPlan')->name('commitments.store');
+        Route::put('/{monthlyPlan}/commitments/{commitment}', [MonthlyCommitmentController::class, 'update'])
+            ->whereNumber('monthlyPlan')->whereNumber('commitment')->scopeBindings()
+            ->name('commitments.update');
+        Route::delete('/{monthlyPlan}/commitments/{commitment}', [MonthlyCommitmentController::class, 'destroy'])
+            ->whereNumber('monthlyPlan')->whereNumber('commitment')->scopeBindings()
+            ->name('commitments.destroy');
+        Route::post('/{monthlyPlan}/commitments/{commitment}/start', [MonthlyCommitmentController::class, 'start'])
+            ->whereNumber('monthlyPlan')->whereNumber('commitment')->scopeBindings()
+            ->name('commitments.start');
+        Route::post('/{monthlyPlan}/commitments/{commitment}/submit', [MonthlyCommitmentController::class, 'submit'])
+            ->whereNumber('monthlyPlan')->whereNumber('commitment')->scopeBindings()
+            ->name('commitments.submit');
+        Route::post('/{monthlyPlan}/commitments/{commitment}/approve', [MonthlyCommitmentController::class, 'approve'])
+            ->whereNumber('monthlyPlan')->whereNumber('commitment')->scopeBindings()
+            ->name('commitments.approve');
+        Route::post('/{monthlyPlan}/commitments/{commitment}/return', [MonthlyCommitmentController::class, 'returnCommitment'])
+            ->whereNumber('monthlyPlan')->whereNumber('commitment')->scopeBindings()
+            ->name('commitments.return');
+        Route::post('/{monthlyPlan}/commitments/{commitment}/miss', [MonthlyCommitmentController::class, 'miss'])
+            ->whereNumber('monthlyPlan')->whereNumber('commitment')->scopeBindings()
+            ->name('commitments.miss');
+        Route::post('/{monthlyPlan}/commitments/{commitment}/check-in', [MonthlyCommitmentController::class, 'checkIn'])
+            ->whereNumber('monthlyPlan')->whereNumber('commitment')->scopeBindings()
+            ->name('commitments.check-in');
+        Route::post('/{monthlyPlan}/commitments/{commitment}/actual', [MonthlyCommitmentController::class, 'actual'])
+            ->whereNumber('monthlyPlan')->whereNumber('commitment')->scopeBindings()
+            ->name('commitments.actual');
+        Route::post('/{monthlyPlan}/commitments/{commitment}/dependencies', [MonthlyCommitmentDependencyController::class, 'store'])
+            ->whereNumber('monthlyPlan')->whereNumber('commitment')->scopeBindings()
+            ->name('commitments.dependencies.store');
+        Route::delete('/{monthlyPlan}/commitments/{commitment}/dependencies/{dependency}', [MonthlyCommitmentDependencyController::class, 'destroy'])
+            ->whereNumber('monthlyPlan')->whereNumber('commitment')->whereNumber('dependency')->scopeBindings()
+            ->name('commitments.dependencies.destroy');
+
+        Route::post('/{monthlyPlan}/pull', [MonthlyPlanController::class, 'pull'])
+            ->whereNumber('monthlyPlan')->name('pull');
+        Route::post('/{monthlyPlan}/pull-tasks', [MonthlyPlanController::class, 'pullTasks'])
+            ->whereNumber('monthlyPlan')->name('pull-tasks');
+
+        Route::post('/{monthlyPlan}/commitments/{commitment}/evidence', [MonthlyCommitmentEvidenceController::class, 'store'])
+            ->whereNumber('monthlyPlan')->whereNumber('commitment')->scopeBindings()
+            ->name('evidence.store');
+        Route::get('/{monthlyPlan}/commitments/{commitment}/evidence/{evidence}/download', [MonthlyCommitmentEvidenceController::class, 'download'])
+            ->whereNumber('monthlyPlan')->whereNumber('commitment')->whereNumber('evidence')->scopeBindings()
+            ->name('evidence.download');
+        Route::delete('/{monthlyPlan}/commitments/{commitment}/evidence/{evidence}', [MonthlyCommitmentEvidenceController::class, 'destroy'])
+            ->whereNumber('monthlyPlan')->whereNumber('commitment')->whereNumber('evidence')->scopeBindings()
+            ->name('evidence.destroy');
+
+        Route::prefix('reports')->name('reports.')->group(function (): void {
+            Route::get('/', [MonthlyPlanReportController::class, 'index'])->name('index');
+            Route::get('/data', MonthlyPlanReportTableController::class)->name('data');
+            Route::get('/export', [MonthlyPlanReportExportController::class, 'export'])->name('export');
+            Route::get('/export/download/{filename}', [MonthlyPlanReportExportController::class, 'download'])->name('export.download');
+            Route::get('/create', [MonthlyPlanReportController::class, 'create'])->name('create');
+            Route::post('/', [MonthlyPlanReportController::class, 'store'])->name('store');
+            Route::get('/{report}', [MonthlyPlanReportController::class, 'show'])->whereNumber('report')->name('show');
+            Route::post('/{report}/submit', [MonthlyPlanReportController::class, 'submit'])->whereNumber('report')->name('submit');
+            Route::post('/{report}/review', [MonthlyPlanReportController::class, 'review'])->whereNumber('report')->name('review');
+        });
+    });
+
     // Meeting management and notes.
     Route::prefix('meetings')->name('meetings.')->group(function (): void {
         Route::get('/', [MeetingController::class, 'index'])
@@ -1325,6 +1894,10 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
             });
     });
 });
+
+// Public webhook for Telegram Bot API deep-link verification (verified via X-Telegram-Bot-Api-Secret-Token)
+Route::post('/webhooks/telegram', TelegramWebhookController::class)
+    ->name('webhooks.telegram');
 
 // CRM module. It declares its own auth + verified middleware and is loaded here so it shares the web stack.
 require __DIR__.'/crm.php';

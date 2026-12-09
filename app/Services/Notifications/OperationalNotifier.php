@@ -6,6 +6,9 @@ use App\Models\AttendanceCorrectionRequest;
 use App\Models\EmployeeProfile;
 use App\Models\LeaveRequest;
 use App\Models\Meeting;
+use App\Models\MonthlyCommitment;
+use App\Models\MonthlyPlan;
+use App\Models\MonthlyPlanReport;
 use App\Models\Project;
 use App\Models\ProjectDeliverable;
 use App\Models\ProjectScopeChange;
@@ -63,6 +66,148 @@ class OperationalNotifier
             "“{$task->title}” is now blocked.",
             route('tasks.show', $task, false),
             ['task_id' => $task->id],
+        );
+    }
+
+    public function taskReviewerAssigned(Task $task, int|string|null $previousReviewerId, User $actor): bool
+    {
+        if ($task->reviewer_user_id === null) {
+            return false;
+        }
+
+        if ($previousReviewerId !== null && (int) $task->reviewer_user_id === (int) $previousReviewerId) {
+            return false;
+        }
+
+        $reviewer = (int) $task->reviewer_user_id === (int) $actor->getKey()
+            ? null
+            : $this->user($task->reviewer_user_id);
+        $owner = ($task->owner_user_id !== null && (int) $task->owner_user_id !== (int) $actor->getKey())
+            ? $this->user($task->owner_user_id)
+            : null;
+
+        if (! $this->policy->isEnabled('task.reviewer_assigned')) {
+            return false;
+        }
+
+        $targets = $this->policy->resolveUsers('task.reviewer_assigned', [
+            'reviewer' => $reviewer,
+            'owner' => $owner,
+        ]);
+
+        if ($targets === []) {
+            return false;
+        }
+
+        $this->dispatcher->send(
+            'task.reviewer_assigned',
+            $targets,
+            "You were named reviewer on {$task->task_number}",
+            "“{$task->title}” was assigned to you for review and weight/category sizing".($actor->name ? " by {$actor->name}" : '').'.',
+            route('tasks.show', $task, false),
+            [
+                'task_id' => $task->id,
+                'reviewer_user_id' => (int) $task->reviewer_user_id,
+            ],
+        );
+
+        return collect($targets)->contains(
+            fn (User $user): bool => (int) $user->getKey() === (int) $task->reviewer_user_id
+        );
+    }
+
+    public function taskSubmittedForReview(Task $task, User $actor): bool
+    {
+        if ($task->reviewer_user_id === null) {
+            return false;
+        }
+
+        $reviewer = (int) $task->reviewer_user_id === (int) $actor->getKey()
+            ? null
+            : $this->user($task->reviewer_user_id);
+        $owner = ($task->owner_user_id !== null && (int) $task->owner_user_id !== (int) $actor->getKey())
+            ? $this->user($task->owner_user_id)
+            : null;
+
+        if (! $this->policy->isEnabled('task.submitted_for_review')) {
+            return false;
+        }
+
+        $targets = $this->policy->resolveUsers('task.submitted_for_review', [
+            'reviewer' => $reviewer,
+            'owner' => $owner,
+        ]);
+
+        if ($targets === []) {
+            return false;
+        }
+
+        $unsizedNote = ($task->weight_source === null && ! $task->subtasks()->exists())
+            ? ' Category and weight have not been sized yet.'
+            : '';
+
+        $this->dispatcher->send(
+            'task.submitted_for_review',
+            $targets,
+            "Task submitted for review: {$task->task_number}",
+            "“{$task->title}” was submitted for review".($actor->name ? " by {$actor->name}" : '').".{$unsizedNote}",
+            route('tasks.show', $task, false),
+            ['task_id' => $task->id],
+        );
+
+        return collect($targets)->contains(
+            fn (User $user): bool => (int) $user->getKey() === (int) $task->reviewer_user_id
+        );
+    }
+
+    public function taskReviewDecided(Task $task, string $decision, ?string $reason, User $actor): void
+    {
+        if (! in_array($decision, ['reviewed', 'approved', 'returned', 'rejected'], true)) {
+            return;
+        }
+
+        $assignee = ($task->assignee_user_id !== null && (int) $task->assignee_user_id !== (int) $actor->getKey())
+            ? $this->user($task->assignee_user_id)
+            : null;
+        $owner = ($task->owner_user_id !== null && (int) $task->owner_user_id !== (int) $actor->getKey())
+            ? $this->user($task->owner_user_id)
+            : null;
+
+        $by = $actor->name ? " by {$actor->name}" : '';
+        $reasonSuffix = ($reason !== null && trim($reason) !== '') ? ': '.trim($reason) : '.';
+
+        [$title, $body] = match ($decision) {
+            'approved' => [
+                "Task approved: {$task->task_number}",
+                "“{$task->title}” was approved{$by}.",
+            ],
+            'reviewed' => [
+                "Task reviewed: {$task->task_number}",
+                "“{$task->title}” passed review{$by}.",
+            ],
+            'returned' => [
+                "Task returned for changes: {$task->task_number}",
+                "“{$task->title}” was returned{$by}{$reasonSuffix}",
+            ],
+            default => [
+                "Task review rejected: {$task->task_number}",
+                "“{$task->title}” was rejected{$by}{$reasonSuffix}",
+            ],
+        };
+
+        $this->dispatch(
+            'task.review_decided',
+            [
+                'assignee' => $assignee,
+                'owner' => $owner,
+            ],
+            $title,
+            $body,
+            route('tasks.show', $task, false),
+            [
+                'task_id' => $task->id,
+                'decision' => $decision,
+            ],
         );
     }
 
@@ -472,6 +617,45 @@ class OperationalNotifier
             $body,
             $url,
             $meta,
+        );
+    }
+
+    public function monthlyPlanSubmitted(MonthlyPlan $plan): void
+    {
+        $this->dispatch(
+            'approval.monthly_plan',
+            ['plan_reviewers' => $this->recipients->monthlyPlanReviewers($plan)],
+            'Monthly plan awaiting approval',
+            "Plan {$plan->plan_number} “{$plan->title}” was submitted for approval.",
+            route('monthly-plans.show', $plan, false),
+            ['monthly_plan_id' => $plan->id],
+        );
+    }
+
+    public function monthlyCommitmentSubmitted(MonthlyCommitment $commitment, MonthlyPlan $plan): void
+    {
+        $this->dispatch(
+            'approval.monthly_commitment',
+            ['plan_reviewers' => $this->recipients->monthlyPlanReviewers($plan)],
+            'Commitment awaiting review',
+            "“{$commitment->title}” on plan {$plan->plan_number} was submitted for review.",
+            route('monthly-plans.show', $plan, false),
+            ['commitment_id' => $commitment->id],
+        );
+    }
+
+    public function monthlyReportSubmitted(MonthlyPlanReport $report): void
+    {
+        $this->dispatch(
+            'approval.monthly_report',
+            [
+                'plan_reviewers' => $this->recipients->usersByIds($report->reviewer_user_id),
+                'reviewer' => $this->user($report->reviewer_user_id),
+            ],
+            'Monthly report awaiting review',
+            'A monthly plan report was submitted and needs review.',
+            route('monthly-plans.review', absolute: false),
+            ['report_id' => $report->id],
         );
     }
 

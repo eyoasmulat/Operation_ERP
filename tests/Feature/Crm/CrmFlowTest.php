@@ -68,7 +68,8 @@ class CrmFlowTest extends TestCase
         $this->actingAs($user)->post('/crm/leads', [
             'first_name' => 'Second',
             'last_name' => 'Lead',
-        ]);
+            'email' => 'second.lead@acme.test',
+        ])->assertRedirect();
 
         $numbers = Lead::query()->orderBy('id')->pluck('number')->all();
         $this->assertCount(2, array_unique($numbers));

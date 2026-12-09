@@ -181,6 +181,7 @@ class EmployeeLifecycleTemplateTest extends TestCase
         $this->actingAs($creator)
             ->post(route('employees.store'), [
                 'full_name' => 'New Joiner',
+                'work_email' => 'new.joiner@example.com',
                 'job_title' => 'Trainee',
                 'employment_path' => 'onboarding',
                 'organizational_unit_id' => $unit->id,

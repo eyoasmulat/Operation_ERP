@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Authorization\AccessResolver;
+use App\Authorization\UnitLeadScope;
 use App\Http\Controllers\Access\AccessController;
 use App\Http\Requests\Employees\EmployeeRequest;
 use App\Models\EmployeeProfile;
@@ -9,6 +11,7 @@ use App\Models\JobTitle;
 use App\Models\OrganizationalUnit;
 use App\Models\ResourceShare;
 use App\Models\User;
+use App\Services\Accounts\AccountService;
 use App\Services\Audit\AuditAccessLogger;
 use App\Services\Employees\EmployeeHrPanel;
 use App\Services\Employees\EmployeeService;
@@ -36,6 +39,9 @@ class EmployeeController extends AccessController
         private readonly EmployeeService $employees,
         private readonly EmployeeHrPanel $hrPanel,
         private readonly SettingsService $settings,
+        private readonly UnitLeadScope $leadScope,
+        private readonly AccessResolver $access,
+        private readonly AccountService $accounts,
     ) {}
 
     public function index(Request $request): Response
@@ -98,6 +104,14 @@ class EmployeeController extends AccessController
             ],
 
             'units' => OrganizationalUnit::query()
+                ->when(
+                    $actor->can('own_employees.view')
+                        && ! $this->access->capable($actor, 'employees.view', includeImplied: false),
+                    fn (Builder $query) => $query->whereIn(
+                        'id',
+                        OrganizationalUnit::expandWithDescendants($this->leadScope->ledUnitIds($actor)),
+                    ),
+                )
                 ->orderBy('name')
                 ->get(['id', 'name'])
                 ->map(fn ($u) => [
@@ -215,7 +229,11 @@ class EmployeeController extends AccessController
 
             'share_targets' => $canManageSharing ? [
                 'users' => User::query()
-                    ->activeWithAnyPermission(['employees.view'])
+                    ->whereNull('deactivated_at')
+                    ->where(function (Builder $query) {
+                        $query->whereNull('invited_at')
+                            ->orWhereNotNull('invitation_accepted_at');
+                    })
                     ->orderBy('name')
                     ->limit(500)
                     ->get(['id', 'name', 'email'])
@@ -278,13 +296,28 @@ class EmployeeController extends AccessController
 
         try {
             $employee = $this->employees->create($data, $actor);
+
+            $message = 'Employee record created.';
+            if ($actor->can('accounts.create') && $employee->user_id === null && filled($employee->work_email)) {
+                $user = $this->accounts->invite([
+                    'name' => $employee->full_name,
+                    'email' => $employee->work_email,
+                    'employee_profile_id' => $employee->getKey(),
+                ], $actor);
+
+                $message .= $this->accounts->sendInvitation($user)
+                    ? " Invitation sent to {$user->email}."
+                    : ' Login created, but the email could not be sent — use "Resend Invitation".';
+            } elseif (! $actor->can('accounts.create')) {
+                $message .= ' No invitation sent: you lack accounts.create.';
+            }
         } catch (Throwable $e) {
             return $this->failure($e);
         }
 
         return redirect()
             ->route('employees.show', $employee)
-            ->with('status', 'Employee record created.');
+            ->with('status', $message);
     }
 
     public function update(

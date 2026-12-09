@@ -36,6 +36,8 @@ type TypesProps = {
         active: number;
         needs_approval: number;
         requires_document: number;
+        paid: number;
+        unpaid: number;
     };
 };
 
@@ -108,6 +110,7 @@ export default function LeaveTypesIndex() {
                 description: data.description ?? '',
                 annualDays: data.annualDays ?? '',
                 dayCounting: data.dayCounting ?? 'working_days',
+                isPaid: data.isPaid !== '0',
                 requiresApproval: data.approval === '1',
                 allowsHalfDay: data.halfDay === '1',
                 requiresDocument: data.document === '1',
@@ -135,6 +138,8 @@ export default function LeaveTypesIndex() {
     const statCards = [
         { value: stats.total, label: 'Leave types' },
         { value: stats.active, label: 'Active' },
+        { value: stats.paid, label: 'Paid types' },
+        { value: stats.unpaid, label: 'Unpaid types' },
         { value: stats.needs_approval, label: 'Need approval' },
         { value: stats.requires_document, label: 'Require a document' },
     ];
@@ -142,7 +147,7 @@ export default function LeaveTypesIndex() {
     return (
         <AccessShell
             title="Leave types"
-            description="Leave types are settings, not code. Leave the allowance empty for no limit."
+            description="Configure paid and unpaid leave, annual allowances and request rules."
             breadcrumbs={[
                 { label: 'HR' },
                 { label: 'Leave', href: '/leave' },
@@ -163,7 +168,7 @@ export default function LeaveTypesIndex() {
                 </>
             }
         >
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                 {statCards.map((card) => (
                     <div
                         key={card.label}

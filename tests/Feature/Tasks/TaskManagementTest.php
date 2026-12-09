@@ -619,4 +619,42 @@ class TaskManagementTest extends TestCase
         $this->actingAs($member)->get('/dashboard')->assertInertia(fn ($page) => $page
             ->where('auth.permissions', fn ($permissions) => collect($permissions)->contains('tasks.view')));
     }
+
+    public function test_user_without_assign_permission_creates_self_task_in_own_unit_without_dropdowns(): void
+    {
+        $employee = $this->userWithPermissions(['tasks.view', 'tasks.create', 'tasks.update'], DataScope::Own);
+        $this->inUnit($employee, $this->unitA);
+        $other = $this->nobody();
+
+        $this->actingAs($employee)->get('/tasks/create')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('tasks/form')
+                ->where('can.assign', false)
+                ->where('units', [['id' => $this->unitA->id, 'name' => $this->unitA->name]])
+                ->where('defaults.owner_user_id', $employee->id)
+                ->where('defaults.assignee_user_id', $employee->id)
+                ->where('defaults.organizational_unit_id', $this->unitA->id));
+
+        // Assigning to another user or another unit is forbidden on create.
+        $this->actingAs($employee)->post('/tasks', $this->payload(['assignee_user_id' => $other->id]))->assertForbidden();
+        $this->actingAs($employee)->post('/tasks', $this->payload(['owner_user_id' => $other->id]))->assertForbidden();
+        $this->actingAs($employee)->post('/tasks', $this->payload(['organizational_unit_id' => $this->unitB->id]))->assertForbidden();
+
+        // Creating without unit/owner/assignee automatically uses the employee and their own unit.
+        $this->actingAs($employee)->post('/tasks', $this->payload())->assertRedirect();
+
+        $task = Task::query()->firstOrFail();
+        $this->assertSame($this->unitA->id, $task->organizational_unit_id);
+        $this->assertSame($employee->id, $task->owner_user_id);
+        $this->assertSame($employee->id, $task->assignee_user_id);
+
+        // Even as owner, editing still hides assign controls and blocks reassignment without tasks.assign.
+        $this->actingAs($employee)->get("/tasks/{$task->id}/edit")
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->where('can.assign', false));
+
+        $this->actingAs($employee)->put("/tasks/{$task->id}", $this->updatePayload(['assignee_user_id' => $other->id]))
+            ->assertForbidden();
+    }
 }

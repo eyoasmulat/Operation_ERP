@@ -5,13 +5,14 @@ namespace App\Events;
 use Illuminate\Broadcasting\InteractsWithSockets;
 use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
+use Illuminate\Contracts\Events\ShouldDispatchAfterCommit;
 use Illuminate\Foundation\Events\Dispatchable;
 
 /**
  * "You have a new notification." No content travels over the socket; the bell just reloads its count
  * through the normal Inertia request. Uses the user's existing private channel (see routes/channels.php).
  */
-class NotificationsChanged implements ShouldBroadcastNow
+class NotificationsChanged implements ShouldBroadcastNow, ShouldDispatchAfterCommit
 {
     use Dispatchable, InteractsWithSockets;
 

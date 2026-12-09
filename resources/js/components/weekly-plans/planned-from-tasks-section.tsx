@@ -35,6 +35,9 @@ export type PulledTaskCommitment = {
     progress_percent?: number | null;
     check_in_notes?: string | null;
     status: string;
+    reviewed_by?: string | null;
+    reviewed_at?: string | null;
+    review_notes?: string | null;
     evidence?: {
         id: number;
         title: string;
@@ -115,6 +118,8 @@ export default function PlannedFromTasksSection({
         return null;
     }
 
+    const colCount = Math.max(days.length, 1);
+
     return (
         <section className="space-y-4">
             <div className="flex items-center justify-between border-b border-border pb-2">
@@ -173,7 +178,10 @@ export default function PlannedFromTasksSection({
                             {/* Timeline Bar across the week's days */}
                             <div className="mt-4 space-y-3">
                                 {/* Week Days Header Columns */}
-                                <div className="grid grid-cols-6 gap-1.5 text-center text-[11px] font-semibold text-muted-foreground">
+                                <div
+                                    className="grid gap-1.5 text-center text-[11px] font-semibold text-muted-foreground"
+                                    style={{ gridTemplateColumns: `repeat(${colCount}, minmax(0, 1fr))` }}
+                                >
                                     {days.map((d) => (
                                         <div key={d.key} className="rounded-md bg-muted/40 py-1">
                                             <span>{d.short}</span>
@@ -186,8 +194,8 @@ export default function PlannedFromTasksSection({
                                     ))}
                                 </div>
 
-                                {/* Part Bars */}
-                                <div className="space-y-2">
+                                {/* Part Rows: Full-width details + proportional timeline bar underneath (prevents narrow 1-day overlap) */}
+                                <div className="space-y-2.5">
                                     {group.parts.map((part) => {
                                         const { colStart, colSpan } = calculateBarPosition(
                                             part.planned_start_date || part.due_date,
@@ -195,19 +203,22 @@ export default function PlannedFromTasksSection({
                                             days,
                                         );
 
+                                        const barTone =
+                                            part.status === 'approved'
+                                                ? 'bg-emerald-500/80 border-emerald-600/40'
+                                                : part.status === 'returned'
+                                                  ? 'bg-rose-500/80 border-rose-600/40'
+                                                  : part.status === 'submitted'
+                                                    ? 'bg-amber-500/80 border-amber-600/40'
+                                                    : 'bg-primary/75 border-primary/40';
+
                                         return (
                                             <div
                                                 key={part.id}
-                                                className="grid grid-cols-6 gap-1.5 items-center"
+                                                className="space-y-2 rounded-lg border border-border/80 bg-muted/30 p-3 shadow-2xs transition-colors hover:border-primary/40 hover:bg-muted/50"
                                             >
-                                                <div
-                                                    style={{
-                                                        gridColumnStart: colStart,
-                                                        gridColumnEnd: `span ${colSpan}`,
-                                                    }}
-                                                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-lg border border-border/80 bg-muted/30 p-2.5 shadow-2xs hover:border-primary/40 hover:bg-muted/50 transition-colors"
-                                                >
-                                                    <div className="min-w-0 space-y-1.5">
+                                                <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                                                    <div className="min-w-0 flex-1 space-y-1.5">
                                                         <div className="flex flex-wrap items-center gap-2">
                                                             <Badge tone={commitmentStatusTone(part.status)}>
                                                                 {part.part_label || `Part ${part.part_number || 1}`}
@@ -216,7 +227,7 @@ export default function PlannedFromTasksSection({
                                                                 {humanize(part.status)}
                                                             </Badge>
                                                             {part.estimated_hours && (
-                                                                <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground font-medium">
+                                                                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground">
                                                                     <Clock className="size-3" /> {part.estimated_hours}h
                                                                 </span>
                                                             )}
@@ -225,14 +236,31 @@ export default function PlannedFromTasksSection({
                                                                     {part.progress_percent}%
                                                                 </span>
                                                             )}
-                                                            {part.planned_start_date && part.planned_end_date && (
-                                                                <span className="text-[11px] text-muted-foreground">
-                                                                    {part.planned_start_date === part.planned_end_date
-                                                                        ? part.planned_start_date
-                                                                        : `${part.planned_start_date} → ${part.planned_end_date}`}
+                                                            {(part.planned_start_date || part.due_date) && (
+                                                                <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
+                                                                    <Calendar className="size-3" />
+                                                                    {part.planned_start_date && part.planned_end_date
+                                                                        ? part.planned_start_date === part.planned_end_date
+                                                                            ? part.planned_start_date
+                                                                            : `${part.planned_start_date} → ${part.planned_end_date}`
+                                                                        : part.due_date}
                                                                 </span>
                                                             )}
                                                         </div>
+
+                                                        {(part.reviewed_by || part.review_notes) && (part.status === 'approved' || part.status === 'returned') && (
+                                                            <div
+                                                                className={`text-[11px] font-medium ${
+                                                                    part.status === 'approved' ? 'text-emerald-700' : 'text-rose-700'
+                                                                }`}
+                                                            >
+                                                                {part.status === 'approved' ? 'Approved' : 'Returned'}
+                                                                {part.reviewed_by ? ` by ${part.reviewed_by}` : ''}
+                                                                {part.reviewed_at ? ` · ${part.reviewed_at}` : ''}
+                                                                {part.review_notes ? ` — "${part.review_notes}"` : ''}
+                                                            </div>
+                                                        )}
+
                                                         {part.evidence && part.evidence.length > 0 && (
                                                             <div className="flex flex-wrap items-center gap-1.5">
                                                                 {part.evidence.map((ev) =>
@@ -261,12 +289,12 @@ export default function PlannedFromTasksSection({
                                                     </div>
 
                                                     {/* Actions */}
-                                                    <div className="flex items-center gap-1.5 shrink-0">
+                                                    <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                                                         {canSubmit && part.status === 'planned' && onStart && (
                                                             <button
                                                                 type="button"
                                                                 onClick={() => onStart(part.id)}
-                                                                className="inline-flex items-center gap-1 rounded-md border border-primary/20 bg-primary/10 px-2 py-1 text-[11px] font-bold text-primary hover:bg-primary/20"
+                                                                className="inline-flex items-center gap-1 rounded-md border border-primary/20 bg-primary/10 px-2.5 py-1 text-[11px] font-bold text-primary hover:bg-primary/20"
                                                             >
                                                                 <Play className="size-3" /> Start
                                                             </button>
@@ -278,7 +306,7 @@ export default function PlannedFromTasksSection({
                                                                     <button
                                                                         type="button"
                                                                         onClick={() => onCheckIn(part)}
-                                                                        className="rounded-md border border-border bg-card px-2 py-1 text-[11px] font-medium text-foreground hover:bg-muted"
+                                                                        className="rounded-md border border-border bg-card px-2.5 py-1 text-[11px] font-medium text-foreground hover:bg-muted"
                                                                     >
                                                                         Check-in
                                                                     </button>
@@ -287,7 +315,7 @@ export default function PlannedFromTasksSection({
                                                                     <button
                                                                         type="button"
                                                                         onClick={() => onSubmitDeliverable(part)}
-                                                                        className="inline-flex items-center gap-1 rounded-md bg-primary px-2 py-1 text-[11px] font-bold text-primary-foreground hover:bg-primary/90"
+                                                                        className="inline-flex items-center gap-1 rounded-md bg-primary px-2.5 py-1 text-[11px] font-bold text-primary-foreground hover:bg-primary/90"
                                                                     >
                                                                         <Check className="size-3" /> Complete
                                                                     </button>
@@ -301,7 +329,7 @@ export default function PlannedFromTasksSection({
                                                                     <button
                                                                         type="button"
                                                                         onClick={() => onApprove(part.id)}
-                                                                        className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-2 py-1 text-[11px] font-bold text-white hover:bg-emerald-700"
+                                                                        className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-emerald-700"
                                                                     >
                                                                         <Check className="size-3" /> Approve
                                                                     </button>
@@ -310,7 +338,7 @@ export default function PlannedFromTasksSection({
                                                                     <button
                                                                         type="button"
                                                                         onClick={() => onRequestRevisions(part)}
-                                                                        className="rounded-md border border-border bg-card px-2 py-1 text-[11px] font-medium text-destructive hover:bg-destructive/10"
+                                                                        className="rounded-md border border-border bg-card px-2.5 py-1 text-[11px] font-medium text-destructive hover:bg-destructive/10"
                                                                     >
                                                                         Revise
                                                                     </button>
@@ -324,6 +352,20 @@ export default function PlannedFromTasksSection({
                                                             </span>
                                                         )}
                                                     </div>
+                                                </div>
+
+                                                {/* Proportional Day-Span Track */}
+                                                <div
+                                                    className="grid gap-1.5 rounded-md bg-muted/50 p-1"
+                                                    style={{ gridTemplateColumns: `repeat(${colCount}, minmax(0, 1fr))` }}
+                                                >
+                                                    <div
+                                                        style={{
+                                                            gridColumnStart: colStart,
+                                                            gridColumnEnd: `span ${colSpan}`,
+                                                        }}
+                                                        className={`h-2 rounded-full border ${barTone}`}
+                                                    />
                                                 </div>
                                             </div>
                                         );
@@ -343,15 +385,17 @@ function calculateBarPosition(
     end: string | null | undefined,
     days: DayCol[],
 ): { colStart: number; colSpan: number } {
+    const maxCols = Math.max(days.length, 1);
+
     if (!start && !end) {
-        return { colStart: 1, colSpan: 6 };
+        return { colStart: 1, colSpan: maxCols };
     }
 
     const startDate = start || end!;
     const endDate = end || start!;
 
     let startCol = 1;
-    let endCol = 6;
+    let endCol = maxCols;
 
     const startIndex = days.findIndex((d) => d.date === startDate);
     if (startIndex !== -1) {
@@ -359,7 +403,7 @@ function calculateBarPosition(
     } else {
         const dateObj = new Date(startDate + 'T00:00:00');
         const dayOfWeek = dateObj.getDay(); // 0 is Sun, 1 is Mon...
-        if (dayOfWeek >= 1 && dayOfWeek <= 6) {
+        if (dayOfWeek >= 1 && dayOfWeek <= maxCols) {
             startCol = dayOfWeek;
         }
     }
@@ -370,7 +414,7 @@ function calculateBarPosition(
     } else {
         const dateObj = new Date(endDate + 'T00:00:00');
         const dayOfWeek = dateObj.getDay();
-        if (dayOfWeek >= 1 && dayOfWeek <= 6) {
+        if (dayOfWeek >= 1 && dayOfWeek <= maxCols) {
             endCol = dayOfWeek;
         }
     }
@@ -379,7 +423,8 @@ function calculateBarPosition(
         endCol = startCol;
     }
 
-    const colSpan = Math.max(1, endCol - startCol + 1);
+    const clampedStart = Math.min(Math.max(1, startCol), maxCols);
+    const colSpan = Math.max(1, endCol - clampedStart + 1);
 
-    return { colStart: Math.min(startCol, 6), colSpan: Math.min(colSpan, 7 - startCol) };
+    return { colStart: clampedStart, colSpan: Math.min(colSpan, maxCols - clampedStart + 1) };
 }

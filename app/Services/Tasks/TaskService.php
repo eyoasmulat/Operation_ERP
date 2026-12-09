@@ -8,6 +8,7 @@ use App\Models\Project;
 use App\Models\Status;
 use App\Models\Task;
 use App\Models\TaskAttachment;
+use App\Models\TaskCategory;
 use App\Models\TaskChecklistItem;
 use App\Models\TaskComment;
 use App\Models\TaskDeadlineChange;
@@ -20,9 +21,11 @@ use App\Services\IdSequenceService;
 use App\Services\Notifications\OperationalNotifier;
 use App\Services\Projects\ProjectAccess;
 use App\Services\Projects\ProjectService;
+use App\Services\Projects\ProjectTaskEscalationService;
 use App\Services\StatusTransitions;
 use App\Services\Workflow\WorkflowEngine;
 use DomainException;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
@@ -36,7 +39,7 @@ use Throwable;
 final class TaskService
 {
     // due_date is deliberately not here after creation: it only changes through a recorded deadline change.
-    private const DETAIL_FIELDS = ['title', 'description', 'expected_output', 'estimated_hours', 'milestone_id', 'deliverable_id', 'parent_task_id', 'priority', 'start_date', 'reviewer_user_id', 'progress_weight'];
+    private const DETAIL_FIELDS = ['title', 'description', 'expected_output', 'milestone_id', 'deliverable_id', 'parent_task_id', 'priority', 'start_date'];
 
     private const PEOPLE_FIELDS = ['owner_user_id', 'assignee_user_id'];
 
@@ -71,12 +74,46 @@ final class TaskService
 
         $this->assertActiveUser($data['owner_user_id'], 'owner_user_id', true);
         $this->assertAssignee($project, $data['assignee_user_id'] ?? null);
-        $this->assertReviewer($project, $data['reviewer_user_id'] ?? null, $data['assignee_user_id'] ?? null);
+
+        if (! empty($data['reviewer_user_id'])) {
+            if (! $this->taskAccess->canAssignReviewer($actor, null)) {
+                throw new AuthorizationException('You do not have permission to assign a task reviewer.');
+            }
+            $this->assertReviewer($project, (int) $data['organizational_unit_id'], $data['reviewer_user_id'], $data['assignee_user_id'] ?? null);
+        }
+
         $this->assertCollaborators($project, $data['collaborator_ids'] ?? []);
         $this->assertLinks($project, $data);
         $this->assertParentTask($project, (int) $data['organizational_unit_id'], $data['parent_task_id'] ?? null, null, $data['due_date'] ?? null);
 
-        $task = DB::transaction(function () use ($data, $project, $actor): Task {
+        $draft = new Task([
+            'project_id' => $project?->id,
+            'organizational_unit_id' => (int) $data['organizational_unit_id'],
+            'owner_user_id' => $data['owner_user_id'],
+            'assignee_user_id' => $data['assignee_user_id'] ?? null,
+            'reviewer_user_id' => $data['reviewer_user_id'] ?? null,
+        ]);
+        if ($project !== null) {
+            $draft->setRelation('project', $project);
+        }
+
+        $canEstimateDraft = $this->taskAccess->canEstimate($actor, $draft);
+        $hasCategoryInput = ! empty($data['task_category_id']);
+        $hasExplicitWeight = isset($data['progress_weight']) && $data['progress_weight'] !== '';
+        $hasNonDefaultWeight = $hasExplicitWeight && (int) $data['progress_weight'] !== 1;
+        $hasEstimatedHours = isset($data['estimated_hours']) && $data['estimated_hours'] !== '';
+
+        if (($hasCategoryInput || $hasNonDefaultWeight || $hasEstimatedHours) && ! $canEstimateDraft) {
+            throw new AuthorizationException('Only an eligible reviewer or estimator may set task category, weight or estimated hours.');
+        }
+
+        [$categoryId, $progressWeight, $weightSource] = ($canEstimateDraft && ($hasCategoryInput || $hasExplicitWeight))
+            ? $this->resolveWeightSnapshot($data['task_category_id'] ?? null, $hasExplicitWeight ? (int) $data['progress_weight'] : null, null)
+            : [null, 1, null];
+
+        $estimatedHours = ($canEstimateDraft && $hasEstimatedHours) ? $data['estimated_hours'] : null;
+
+        $task = DB::transaction(function () use ($data, $project, $actor, $categoryId, $progressWeight, $weightSource, $estimatedHours): Task {
             $initial = $this->statuses->initial('task');
 
             $isRecurring = (bool) ($data['is_recurring'] ?? false);
@@ -96,6 +133,11 @@ final class TaskService
 
             $task = Task::query()->create([
                 ...Arr::only($data, [...self::DETAIL_FIELDS, ...self::PEOPLE_FIELDS, 'organizational_unit_id', 'due_date']),
+                'reviewer_user_id' => $data['reviewer_user_id'] ?? null,
+                'task_category_id' => $categoryId,
+                'progress_weight' => $progressWeight,
+                'weight_source' => $weightSource,
+                'estimated_hours' => $estimatedHours,
                 'original_due_date' => $data['due_date'],
                 'project_id' => $project?->id,
                 'task_number' => $this->ids->next('task'),
@@ -109,17 +151,38 @@ final class TaskService
                 'next_recurrence_date' => $nextRecurrenceDate,
             ]);
 
+            if (! empty($task->parent_task_id)) {
+                $this->clearParentDirectWeight((int) $task->parent_task_id);
+            }
+
             $task->collaborators()->sync($this->collaboratorIds($data['collaborator_ids'] ?? [], $task));
             $this->access->flush();
 
             TaskStatusHistory::query()->create(['task_id' => $task->id, 'from_status' => null, 'to_status' => $initial, 'changed_by' => $actor->getKey()]);
 
-            $this->audit->record('task.created', $task, null, $this->snapshot($task), null, $actor);
+            $after = $this->snapshot($task);
+            $this->audit->record('task.created', $task, null, $after, null, $actor);
+
+            if ($task->weight_source !== null || $task->estimated_hours !== null) {
+                $this->audit->record('task.estimated', $task, null, $after, null, $actor);
+            }
 
             return $task;
         });
 
         $this->notifier->taskAssigned($task, null, $actor);
+
+        if ($task->reviewer_user_id !== null) {
+            $notified = $this->notifier->taskReviewerAssigned($task, null, $actor);
+            $this->audit->record(
+                'task.reviewer_assigned',
+                $task,
+                ['reviewer_user_id' => null],
+                ['reviewer_user_id' => (int) $task->reviewer_user_id, 'notified' => $notified],
+                null,
+                $actor,
+            );
+        }
 
         return $task;
     }
@@ -141,9 +204,17 @@ final class TaskService
         }
 
         $assignee = array_key_exists('assignee_user_id', $data) ? $data['assignee_user_id'] : $task->assignee_user_id;
+        $incomingReviewer = array_key_exists('reviewer_user_id', $data) ? ($data['reviewer_user_id'] ?: null) : $task->reviewer_user_id;
+        $reviewerChanged = array_key_exists('reviewer_user_id', $data)
+            && (int) ($incomingReviewer ?? 0) !== (int) ($task->reviewer_user_id ?? 0);
 
-        if (array_key_exists('reviewer_user_id', $data) || array_key_exists('assignee_user_id', $data)) {
-            $this->assertReviewer($task->project, array_key_exists('reviewer_user_id', $data) ? $data['reviewer_user_id'] : $task->reviewer_user_id, $assignee);
+        if ($reviewerChanged) {
+            if (! $this->taskAccess->canAssignReviewer($actor, $task)) {
+                throw new AuthorizationException('You do not have permission to change the reviewer on this task.');
+            }
+            $this->assertReviewer($task->project, (int) $task->organizational_unit_id, $incomingReviewer, $assignee);
+        } elseif (array_key_exists('assignee_user_id', $data) && $incomingReviewer !== null && $assignee !== null && (int) $incomingReviewer === (int) $assignee) {
+            throw ValidationException::withMessages(['reviewer_user_id' => 'The reviewer must be someone other than the assignee.']);
         }
 
         if (array_key_exists('collaborator_ids', $data)) {
@@ -152,8 +223,10 @@ final class TaskService
 
         $this->assertLinks($task->project, $data);
 
+        $parentChanged = array_key_exists('parent_task_id', $data) && (int) ($data['parent_task_id'] ?: 0) !== (int) ($task->parent_task_id ?: 0);
+
         // Only a real change of parent is checked again; an unchanged parent must not block unrelated edits.
-        if (array_key_exists('parent_task_id', $data) && (int) $data['parent_task_id'] !== (int) $task->parent_task_id) {
+        if ($parentChanged) {
             $this->assertParentTask($task->project, (int) $task->organizational_unit_id, $data['parent_task_id'], $task, $task->due_date?->toDateString());
         }
 
@@ -167,12 +240,62 @@ final class TaskService
             throw ValidationException::withMessages(['due_date' => 'The deadline cannot be changed directly. Use the deadline change request workflow.']);
         }
 
-        $previousAssignee = $task->assignee_user_id;
+        $hasSubtasks = $task->subtasks()->exists();
+        $catSent = array_key_exists('task_category_id', $data);
+        $catChanged = $catSent && (int) ($data['task_category_id'] ?: 0) !== (int) ($task->task_category_id ?: 0);
+        $weightSent = array_key_exists('progress_weight', $data) && $data['progress_weight'] !== null && $data['progress_weight'] !== '';
+        $weightChanged = $weightSent && (
+            (int) $data['progress_weight'] !== (int) $task->progress_weight
+            || ($task->weight_source === null && $this->taskAccess->canEstimate($actor, $task))
+        );
 
-        $task = DB::transaction(function () use ($task, $data, $actor): Task {
+        $hoursSent = array_key_exists('estimated_hours', $data);
+        $incomingHoursBlank = ! $hoursSent || $data['estimated_hours'] === null || $data['estimated_hours'] === '';
+        $currentHoursBlank = $task->estimated_hours === null;
+        $hoursChanged = $hoursSent && (
+            $incomingHoursBlank !== $currentHoursBlank
+            || (! $incomingHoursBlank && round((float) $data['estimated_hours'], 2) !== round((float) $task->estimated_hours, 2))
+        );
+
+        if ($hasSubtasks && ($catChanged || ($weightSent && ((int) $data['progress_weight'] !== (int) $task->progress_weight || ! empty($data['task_category_id']))))) {
+            throw ValidationException::withMessages([
+                'progress_weight' => 'Parent task weight is rolled up automatically from its subtasks and cannot be set directly.',
+            ]);
+        }
+
+        $touchesEstimate = $catChanged || $weightChanged || $hoursChanged;
+        if ($touchesEstimate && ! $this->taskAccess->canEstimate($actor, $task)) {
+            throw new AuthorizationException('Only an eligible reviewer or estimator may set task category, weight or estimated hours.');
+        }
+
+        $previousAssignee = $task->assignee_user_id;
+        $previousReviewer = $task->reviewer_user_id;
+
+        $task = DB::transaction(function () use ($task, $data, $actor, $reviewerChanged, $incomingReviewer, $parentChanged, $touchesEstimate, $hasSubtasks, $catSent, $weightSent, $hoursChanged, $incomingHoursBlank): Task {
             $before = $this->snapshot($task);
 
             $task->fill(Arr::only($data, [...self::DETAIL_FIELDS, ...self::PEOPLE_FIELDS]));
+
+            if ($reviewerChanged) {
+                $task->reviewer_user_id = $incomingReviewer;
+            }
+
+            if ($touchesEstimate) {
+                if (! $hasSubtasks && ($catSent || $weightSent)) {
+                    [$categoryId, $progressWeight, $weightSource] = $this->resolveWeightSnapshot(
+                        $catSent ? ($data['task_category_id'] ?: null) : $task->task_category_id,
+                        $weightSent ? (int) $data['progress_weight'] : null,
+                        $task,
+                    );
+                    $task->task_category_id = $categoryId;
+                    $task->progress_weight = $progressWeight;
+                    $task->weight_source = $weightSource;
+                }
+
+                if ($hoursChanged) {
+                    $task->estimated_hours = $incomingHoursBlank ? null : $data['estimated_hours'];
+                }
+            }
 
             if (array_key_exists('is_recurring', $data)) {
                 $isRecurring = (bool) ($data['is_recurring'] ?? false);
@@ -201,7 +324,16 @@ final class TaskService
 
             if ($task->isDirty()) {
                 $task->save();
-                $this->audit->record('task.updated', $task, $before, $this->snapshot($task), null, $actor);
+                $after = $this->snapshot($task);
+                $this->audit->record('task.updated', $task, $before, $after, null, $actor);
+
+                if ($touchesEstimate) {
+                    $this->audit->record('task.estimated', $task, $before, $after, null, $actor);
+                }
+            }
+
+            if ($parentChanged && ! empty($task->parent_task_id)) {
+                $this->clearParentDirectWeight((int) $task->parent_task_id);
             }
 
             if (array_key_exists('collaborator_ids', $data)) {
@@ -214,6 +346,21 @@ final class TaskService
 
         if (array_key_exists('assignee_user_id', $data)) {
             $this->notifier->taskAssigned($task, $previousAssignee, $actor);
+        }
+
+        if ($reviewerChanged) {
+            $notified = $this->notifier->taskReviewerAssigned($task, $previousReviewer, $actor);
+            $this->audit->record(
+                'task.reviewer_assigned',
+                $task,
+                ['reviewer_user_id' => $previousReviewer !== null ? (int) $previousReviewer : null],
+                [
+                    'reviewer_user_id' => $task->reviewer_user_id !== null ? (int) $task->reviewer_user_id : null,
+                    'notified' => $notified,
+                ],
+                null,
+                $actor,
+            );
         }
 
         return $task;
@@ -447,12 +594,22 @@ final class TaskService
             default => null,
         };
 
-        $task = DB::transaction(function () use ($task, $from, $to, $reason, $actor, $completed, $needsDelayReason, $decision): Task {
+        $task = DB::transaction(function () use ($task, $from, $to, $reason, $actor, $completed, $review, $needsDelayReason, $decision): Task {
+            $now = now();
             $task->status = $to;
-            $task->completed_at = $to === $completed ? now() : null;
+            $task->completed_at = $to === $completed ? $now : null;
 
             if ($needsDelayReason) {
                 $task->delay_reason = $reason;
+            }
+
+            if ($to === $review['status']) {
+                $task->actual_duration_hours = $this->computeActualDurationHours($task, $now);
+            }
+
+            if ($to === $completed && ! $task->subtasks()->exists() && $task->weight_source === null) {
+                $task->progress_weight = max(1, (int) ($task->progress_weight ?: 1));
+                $task->weight_source = Task::WEIGHT_SOURCE_DEFAULT;
             }
 
             $task->save();
@@ -501,6 +658,17 @@ final class TaskService
 
         if ($to === 'blocked' && $from !== 'blocked') {
             $this->notifier->taskBlocked($task);
+        }
+
+        if ($to === $review['status'] && $from !== $review['status']) {
+            $this->notifier->taskSubmittedForReview($task, $actor);
+        } elseif (in_array($decision, ['reviewed', 'approved', 'returned', 'rejected'], true)) {
+            $this->notifier->taskReviewDecided($task, $decision, $reason, $actor);
+        }
+
+        if ($from !== $to) {
+            app(ProjectTaskEscalationService::class)
+                ->notifyOnTaskStatusChanged($task, $from, $to, $actor);
         }
 
         $this->workflow->afterTransition('task', $task, $from, $to, $actor, ['reason' => $reason]);
@@ -873,7 +1041,7 @@ final class TaskService
     }
 
     /** The reviewer must be an active account, involved in the project for a project task, and not the assignee. */
-    private function assertReviewer(?Project $project, int|string|null $reviewerId, int|string|null $assigneeId): void
+    private function assertReviewer(?Project $project, ?int $unitId, int|string|null $reviewerId, int|string|null $assigneeId): void
     {
         if ($reviewerId === null || $reviewerId === '') {
             return;
@@ -885,8 +1053,14 @@ final class TaskService
             throw ValidationException::withMessages(['reviewer_user_id' => 'The reviewer must be someone other than the assignee.']);
         }
 
-        if ($project !== null && ! $this->projectAccess->canContribute(User::query()->findOrFail($reviewerId), $project)) {
+        $reviewer = User::query()->findOrFail($reviewerId);
+
+        if ($project !== null && ! $this->projectAccess->canContribute($reviewer, $project)) {
             throw ValidationException::withMessages(['reviewer_user_id' => 'The reviewer must be the owner, lead, a member or someone from a participating organization.']);
+        }
+
+        if (! $this->taskAccess->isEligibleReviewer($reviewer, $project, $unitId, $assigneeId !== null && $assigneeId !== '' ? (int) $assigneeId : null)) {
+            throw ValidationException::withMessages(['reviewer_user_id' => 'The selected reviewer does not have permission to review and size tasks in this scope.']);
         }
     }
 
@@ -1043,7 +1217,11 @@ final class TaskService
                     'reviewer_user_id' => $lockedParent->reviewer_user_id,
                     'priority' => $lockedParent->priority,
                     'status' => $initialStatus,
+                    'task_category_id' => $lockedParent->task_category_id,
                     'progress_weight' => $lockedParent->progress_weight,
+                    'weight_source' => in_array($lockedParent->weight_source, [Task::WEIGHT_SOURCE_CATEGORY, Task::WEIGHT_SOURCE_MANUAL], true)
+                        ? $lockedParent->weight_source
+                        : null,
                     'estimated_hours' => $lockedParent->estimated_hours,
                     'expected_output' => $lockedParent->expected_output,
                     'start_date' => $newStartDate?->toDateString(),
@@ -1125,9 +1303,221 @@ final class TaskService
         }
     }
 
+    /**
+     * Dedicated task sizing action (Category snapshot, manual 1–100 weight, and optional estimated hours).
+     *
+     * @param  array{task_category_id?: int|string|null, progress_weight?: int|string|null, estimated_hours?: float|int|string|null}  $data
+     */
+    public function estimate(Task $task, array $data, User $actor): Task
+    {
+        $this->assertEditable($task);
+
+        if (! $this->taskAccess->canEstimate($actor, $task)) {
+            throw new AuthorizationException('Only an eligible reviewer or estimator may size this task.');
+        }
+
+        $hasSubtasks = $task->subtasks()->exists();
+        $catSent = array_key_exists('task_category_id', $data);
+        $weightSent = array_key_exists('progress_weight', $data) && $data['progress_weight'] !== null && $data['progress_weight'] !== '';
+
+        if ($hasSubtasks && (($catSent && ! empty($data['task_category_id'])) || $weightSent)) {
+            throw ValidationException::withMessages([
+                'progress_weight' => 'Parent task weight is rolled up automatically from its subtasks and cannot be set directly.',
+            ]);
+        }
+
+        return DB::transaction(function () use ($task, $data, $actor, $hasSubtasks, $catSent, $weightSent): Task {
+            $locked = Task::query()->lockForUpdate()->findOrFail($task->getKey());
+            $before = $this->snapshot($locked);
+
+            if (! $hasSubtasks && ($catSent || $weightSent)) {
+                [$categoryId, $progressWeight, $weightSource] = $this->resolveWeightSnapshot(
+                    $catSent ? ($data['task_category_id'] ?: null) : $locked->task_category_id,
+                    $weightSent ? (int) $data['progress_weight'] : null,
+                    $locked,
+                );
+                $locked->task_category_id = $categoryId;
+                $locked->progress_weight = $progressWeight;
+                $locked->weight_source = $weightSource;
+            }
+
+            if (array_key_exists('estimated_hours', $data)) {
+                $blank = $data['estimated_hours'] === null || $data['estimated_hours'] === '';
+                $locked->estimated_hours = $blank ? null : $data['estimated_hours'];
+            }
+
+            if ($locked->isDirty()) {
+                $locked->save();
+                $this->audit->record('task.estimated', $locked, $before, $this->snapshot($locked), null, $actor);
+            }
+
+            return $locked;
+        });
+    }
+
+    /**
+     * Resolve category provenance + frozen progress_weight (1–100) + weight_source.
+     *
+     * @return array{0: ?int, 1: int, 2: ?string}
+     */
+    private function resolveWeightSnapshot(
+        int|string|null $categoryId,
+        ?int $explicitWeight,
+        ?Task $existing,
+    ): array {
+        if ($categoryId !== null && $categoryId !== '') {
+            $category = TaskCategory::query()->find((int) $categoryId);
+            if ($category === null) {
+                throw ValidationException::withMessages(['task_category_id' => 'The selected task category does not exist.']);
+            }
+
+            $isNewSelection = $existing === null || (int) ($existing->task_category_id ?? 0) !== (int) $category->id;
+            if ($isNewSelection && ! $category->is_active) {
+                throw ValidationException::withMessages(['task_category_id' => "Task category [{$category->name}] is inactive and cannot be assigned."]);
+            }
+
+            $frozenCategoryWeight = max(1, min(100, (int) $category->weight));
+
+            // If the estimator picked a category and did NOT override with a different manual number, freeze category weight.
+            // If the category did not change and the estimator explicitly sent a different manual weight, mark manual override.
+            if ($explicitWeight !== null && $explicitWeight !== $frozenCategoryWeight && (! $isNewSelection || $explicitWeight !== (int) ($existing?->progress_weight ?? 0))) {
+                return [
+                    (int) $category->id,
+                    max(1, min(100, $explicitWeight)),
+                    Task::WEIGHT_SOURCE_MANUAL,
+                ];
+            }
+
+            if (! $isNewSelection && $existing !== null && $explicitWeight === null) {
+                return [
+                    (int) $category->id,
+                    max(1, min(100, (int) $existing->progress_weight)),
+                    $existing->weight_source ?? Task::WEIGHT_SOURCE_CATEGORY,
+                ];
+            }
+
+            return [
+                (int) $category->id,
+                $frozenCategoryWeight,
+                Task::WEIGHT_SOURCE_CATEGORY,
+            ];
+        }
+
+        if ($explicitWeight !== null) {
+            return [
+                null,
+                max(1, min(100, $explicitWeight)),
+                Task::WEIGHT_SOURCE_MANUAL,
+            ];
+        }
+
+        return [null, 1, null];
+    }
+
+    private function clearParentDirectWeight(int $parentId): void
+    {
+        $parent = Task::query()->lockForUpdate()->find($parentId);
+        if ($parent === null) {
+            return;
+        }
+
+        if ($parent->task_category_id !== null || (int) $parent->progress_weight !== 1 || $parent->weight_source !== null) {
+            $parent->forceFill([
+                'task_category_id' => null,
+                'progress_weight' => 1,
+                'weight_source' => null,
+            ])->save();
+        }
+    }
+
+    /**
+     * Active execution duration in hours up to transition into `in_review`:
+     * starts at first `in_progress` (fallback `created_at`), excludes `blocked` intervals
+     * and prior `in_review` / `reviewed` / closed intervals during rework loops.
+     */
+    private function computeActualDurationHours(Task $task, Carbon $reviewEnteredAt): float
+    {
+        $review = $this->reviewConfig();
+        $pausedStatuses = array_values(array_unique(array_filter([
+            'blocked',
+            $review['status'] ?? 'in_review',
+            $review['reviewed'] ?? 'reviewed',
+            ...(array) config('tasks.statuses.closed', ['completed', 'cancelled']),
+        ])));
+
+        $history = TaskStatusHistory::query()
+            ->where('task_id', $task->id)
+            ->orderBy('created_at')
+            ->orderBy('id')
+            ->get(['id', 'from_status', 'to_status', 'created_at']);
+
+        $firstInProgress = $history->firstWhere('to_status', 'in_progress');
+        $startAt = $firstInProgress?->created_at
+            ? Carbon::parse($firstInProgress->created_at)
+            : ($task->created_at ? Carbon::parse($task->created_at) : $reviewEnteredAt);
+
+        if ($reviewEnteredAt->lte($startAt)) {
+            return 0.0;
+        }
+
+        $activeSeconds = 0;
+        $cursorAt = $startAt;
+        $currentStatus = $firstInProgress !== null
+            ? 'in_progress'
+            : (string) ($history->first()?->to_status ?? 'todo');
+        $started = $firstInProgress === null;
+
+        foreach ($history as $entry) {
+            $entryAt = $entry->created_at ? Carbon::parse($entry->created_at) : $cursorAt;
+
+            if (! $started) {
+                if ((int) $entry->id === (int) $firstInProgress->id || $entry->to_status === 'in_progress') {
+                    $started = true;
+                    $cursorAt = $entryAt;
+                    $currentStatus = 'in_progress';
+                }
+
+                continue;
+            }
+
+            if ($entryAt->gt($reviewEnteredAt)) {
+                break;
+            }
+
+            if ($entryAt->gt($cursorAt) && ! in_array($currentStatus, $pausedStatuses, true)) {
+                $activeSeconds += $cursorAt->diffInSeconds($entryAt);
+            }
+
+            if ($entryAt->gt($cursorAt)) {
+                $cursorAt = $entryAt;
+            }
+            $currentStatus = (string) $entry->to_status;
+        }
+
+        if ($reviewEnteredAt->gt($cursorAt) && ! in_array($currentStatus, $pausedStatuses, true)) {
+            $activeSeconds += $cursorAt->diffInSeconds($reviewEnteredAt);
+        }
+
+        return round(max(0, $activeSeconds) / 3600, 2);
+    }
+
     /** @return array<string, mixed> */
     private function snapshot(Task $task): array
     {
-        return Arr::only($task->getAttributes(), ['title', 'project_id', 'owner_user_id', 'assignee_user_id', 'reviewer_user_id', 'priority', 'status', 'start_date', 'due_date']);
+        return Arr::only($task->getAttributes(), [
+            'title',
+            'project_id',
+            'owner_user_id',
+            'assignee_user_id',
+            'reviewer_user_id',
+            'task_category_id',
+            'progress_weight',
+            'weight_source',
+            'estimated_hours',
+            'priority',
+            'status',
+            'start_date',
+            'due_date',
+        ]);
     }
 }

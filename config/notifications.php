@@ -114,6 +114,27 @@ return [
             'default_recipients' => ['assignee', 'owner'],
             'available_recipients' => ['assignee', 'owner'],
         ],
+        'task.reviewer_assigned' => [
+            'label' => 'Named as task reviewer (sizing & review)',
+            'critical' => false,
+            'channels' => ['database', 'mail'],
+            'default_recipients' => ['reviewer'],
+            'available_recipients' => ['reviewer', 'owner'],
+        ],
+        'task.submitted_for_review' => [
+            'label' => 'Task submitted for review',
+            'critical' => false,
+            'channels' => ['database', 'mail'],
+            'default_recipients' => ['reviewer'],
+            'available_recipients' => ['reviewer', 'owner'],
+        ],
+        'task.review_decided' => [
+            'label' => 'Task review decision (approved, returned or rejected)',
+            'critical' => false,
+            'channels' => ['database', 'mail'],
+            'default_recipients' => ['assignee', 'owner'],
+            'available_recipients' => ['assignee', 'owner'],
+        ],
         'ticket.assigned' => [
             'label' => 'Ticket assigned / ownership changed',
             'critical' => false,
@@ -170,6 +191,41 @@ return [
             'default_recipients' => ['project_leads'],
             'available_recipients' => ['project_leads'],
         ],
+        'project_monitoring.question_asked' => [
+            'label' => 'Operations monitoring question asked',
+            'critical' => false,
+            'channels' => ['database', 'mail'],
+            'default_recipients' => ['project_leads'],
+            'available_recipients' => ['project_leads'],
+        ],
+        'project_monitoring.question_answered' => [
+            'label' => 'Operations monitoring question answered',
+            'critical' => false,
+            'channels' => ['database', 'mail'],
+            'default_recipients' => ['project_leads'],
+            'available_recipients' => ['project_leads'],
+        ],
+        'project_monitoring.status_changed' => [
+            'label' => 'Monitored project or task status changed',
+            'critical' => false,
+            'channels' => ['database', 'mail'],
+            'default_recipients' => ['project_leads'],
+            'available_recipients' => ['project_leads'],
+        ],
+        'project_monitoring.stale_reminder' => [
+            'label' => 'Monitored item stale (3+ days without update)',
+            'critical' => false,
+            'channels' => ['database', 'mail'],
+            'default_recipients' => ['project_leads'],
+            'available_recipients' => ['project_leads'],
+        ],
+        'project_monitoring.question_overdue' => [
+            'label' => 'Operations monitoring question overdue (24h+)',
+            'critical' => true,
+            'channels' => ['database', 'mail'],
+            'default_recipients' => ['project_leads'],
+            'available_recipients' => ['project_leads'],
+        ],
         'approval.leave' => [
             'label' => 'Leave awaiting approval',
             'critical' => false,
@@ -214,6 +270,27 @@ return [
         ],
         'approval.weekly_report' => [
             'label' => 'Weekly report awaiting review',
+            'critical' => false,
+            'channels' => ['database', 'mail'],
+            'default_recipients' => ['plan_reviewers'],
+            'available_recipients' => ['plan_reviewers', 'reviewer'],
+        ],
+        'approval.monthly_commitment' => [
+            'label' => 'Monthly commitment awaiting review',
+            'critical' => false,
+            'channels' => ['database', 'mail'],
+            'default_recipients' => ['plan_reviewers'],
+            'available_recipients' => ['plan_reviewers'],
+        ],
+        'approval.monthly_plan' => [
+            'label' => 'Monthly plan awaiting approval',
+            'critical' => false,
+            'channels' => ['database', 'mail'],
+            'default_recipients' => ['plan_reviewers'],
+            'available_recipients' => ['plan_reviewers'],
+        ],
+        'approval.monthly_report' => [
+            'label' => 'Monthly report awaiting review',
             'critical' => false,
             'channels' => ['database', 'mail'],
             'default_recipients' => ['plan_reviewers'],
@@ -605,5 +682,8 @@ return [
         'action_item_due_soon_days' => (int) env('NOTIFICATION_ACTION_ITEM_DUE_SOON_DAYS', 3),
     ],
 
-    'channels' => ['database', 'mail'],
+    'channels' => ['database', 'mail', 'telegram', 'whatsapp'],
+
+    'external_channels' => ['telegram', 'whatsapp'],
+
 ];

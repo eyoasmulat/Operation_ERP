@@ -3,10 +3,13 @@
 return [
     'employee' => ['prefix' => 'EMP', 'padding' => 4, 'yearly' => false],
     'project' => ['prefix' => 'PRJ', 'padding' => 4, 'yearly' => true],
+    'project_task_escalation' => ['prefix' => 'ESC', 'padding' => 5, 'yearly' => true],
     'task' => ['prefix' => 'TSK', 'padding' => 4, 'yearly' => true],
     'ticket' => ['prefix' => 'TKT', 'padding' => 4, 'yearly' => true],
     'weekly_plan' => ['prefix' => 'WPL', 'padding' => 4, 'yearly' => true],
     'weekly_plan_report' => ['prefix' => 'WPR', 'padding' => 4, 'yearly' => true],
+    'monthly_plan' => ['prefix' => 'MPL', 'padding' => 4, 'yearly' => true],
+    'monthly_plan_report' => ['prefix' => 'MPR', 'padding' => 4, 'yearly' => true],
     'meeting' => ['prefix' => 'MTG', 'padding' => 4, 'yearly' => true],
 
     // CRM — paddings match the historical CRM number format (PREFIX-000001).
@@ -19,6 +22,7 @@ return [
     'crm_ticket' => ['prefix' => 'TCK', 'padding' => 6, 'yearly' => false],
     'crm_campaign' => ['prefix' => 'CMP', 'padding' => 6, 'yearly' => true],
     'crm_school' => ['prefix' => 'SCH', 'padding' => 5, 'yearly' => false],
+    'crm_lead_import_batch' => ['prefix' => 'LIMP', 'padding' => 5, 'yearly' => true],
 
     // Inventory Module sequences
     'inventory_movement' => ['prefix' => 'MOV', 'padding' => 6, 'yearly' => true],

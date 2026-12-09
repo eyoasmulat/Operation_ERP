@@ -12,6 +12,7 @@ use App\Models\Contact;
 use App\Models\Customer;
 use App\Models\Lead;
 use App\Models\LeadAssignmentHistory;
+use App\Models\LeadProduct;
 use App\Models\LeadScoreHistory;
 use App\Models\MergeHistory;
 use App\Models\Opportunity;
@@ -385,6 +386,24 @@ class DuplicateMergeService
                 }
             }
             $reassignedCounts['campaign_leads'] = $reassignedCampaignLeads;
+
+            // 5b. Reassign linked products (handle unique key: lead_id, product_id)
+            $leadProducts = LeadProduct::query()->where('lead_id', $lockedLosing->id)->get();
+            $reassignedLeadProducts = 0;
+            foreach ($leadProducts as $leadProduct) {
+                $exists = LeadProduct::query()
+                    ->where('lead_id', $lockedMaster->id)
+                    ->where('product_id', $leadProduct->product_id)
+                    ->exists();
+
+                if ($exists) {
+                    $leadProduct->delete();
+                } else {
+                    $leadProduct->update(['lead_id' => $lockedMaster->id]);
+                    $reassignedLeadProducts++;
+                }
+            }
+            $reassignedCounts['lead_products'] = $reassignedLeadProducts;
 
             // 6. Reassign campaign attribution touches
             $reassignedCounts['campaign_attribution_touches'] = CampaignAttributionTouch::query()

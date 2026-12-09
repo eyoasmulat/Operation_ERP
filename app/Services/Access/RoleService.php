@@ -2,10 +2,12 @@
 
 namespace App\Services\Access;
 
+use App\Authorization\AccessResolver;
 use App\Authorization\DataScope;
 use App\Authorization\LastAdministratorGuard;
 use App\Authorization\PermissionRegistry;
 use App\Authorization\ScopeCeiling;
+use App\Authorization\UnitLeadScope;
 use App\Models\OrganizationalUnit;
 use App\Models\OrganizationalUnitRole;
 use App\Models\Permission;
@@ -25,6 +27,8 @@ final class RoleService
         private readonly LastAdministratorGuard $guard,
         private readonly PermissionRegistry $registry,
         private readonly OperationalNotifier $notifier,
+        private readonly UnitLeadScope $leadScope,
+        private readonly AccessResolver $access,
     ) {}
 
     /**
@@ -33,13 +37,53 @@ final class RoleService
     public function create(array $data, ?User $actor = null): Role
     {
         return DB::transaction(function () use ($data, $actor): Role {
+            $unitId = $data['organizational_unit_id'] ?? null;
+
+            if (
+                $actor !== null
+                && $this->leadScope->hasLeadScope($actor)
+                && $actor->can('own_roles.create')
+                && ! $actor->can('roles.create')
+            ) {
+                if ($unitId === null) {
+                    throw ValidationException::withMessages([
+                        'organizational_unit_id' => 'Choose a unit in your led hierarchy for this role.',
+                    ]);
+                }
+
+                $unit = OrganizationalUnit::query()->findOrFail($unitId);
+
+                if (! $this->leadScope->isInLedSubtree($actor, $unit)) {
+                    throw ValidationException::withMessages([
+                        'organizational_unit_id' => 'Choose a unit in your led hierarchy for this role.',
+                    ]);
+                }
+            }
+
+            $defaultValue = $data['data_scope'] ?? DataScope::Own;
+            $default = $defaultValue instanceof DataScope
+                ? $defaultValue
+                : DataScope::from((string) $defaultValue);
+            $permissions = $data['permissions'] ?? [];
+            $this->assertPermissionsWithinActorScope(
+                $actor,
+                $permissions,
+                [],
+                $default,
+                enforceLeadPool: ! $actor?->can('roles.create'),
+            );
+
             $role = Role::create([
                 'name' => $data['name'],
                 'guard_name' => $this->guardName(),
                 'description' => $data['description'] ?? null,
-                'data_scope' => $data['data_scope'] ?? DataScope::Own,
+                'data_scope' => $default,
                 'is_active' => $data['is_active'] ?? true,
             ]);
+
+            if ($unitId !== null) {
+                $role->forceFill(['organizational_unit_id' => $unitId])->save();
+            }
 
             if (! empty($data['permissions'])) {
                 $role->syncPermissions(...$this->permissionModels($data['permissions']));
@@ -59,10 +103,21 @@ final class RoleService
         $changes = array_intersect_key($attributes, array_flip(['name', 'description', 'data_scope', 'is_active']));
 
         return $this->guard->protect(function () use ($role, $changes, $actor): Role {
+            if ($role->organizational_unit_id !== null) {
+                $this->assertCanManageRole($actor, $role, $actor?->can('roles.update') ?? false);
+            }
+
             // Changing the default scope also moves every permission that follows it, so the
             // visibility ceiling is checked again for the role as it would become.
             if (isset($changes['data_scope'])) {
                 $newDefault = $changes['data_scope'] instanceof DataScope ? $changes['data_scope'] : DataScope::from((string) $changes['data_scope']);
+                $this->assertPermissionsWithinActorScope(
+                    $actor,
+                    $role->permissions()->pluck('name')->all(),
+                    $this->currentScopes($role),
+                    $newDefault,
+                    enforceLeadPool: ! $actor?->can('roles.update'),
+                );
                 $problems = ScopeCeiling::violations(
                     $role->permissions()->pluck('name')->all(),
                     $this->currentScopes($role),
@@ -99,11 +154,14 @@ final class RoleService
     public function duplicate(Role $source, string $name, ?User $actor = null): Role
     {
         return DB::transaction(function () use ($source, $name, $actor): Role {
+            $this->assertCanManageRole($actor, $source, $actor?->can('roles.create') ?? false);
+
             $copy = $this->create([
                 'name' => $name,
                 'description' => $source->description,
                 'data_scope' => $source->data_scope,
                 'is_active' => true,
+                'organizational_unit_id' => $source->organizational_unit_id,
                 'permissions' => $source->permissions()->pluck('name')->all(),
             ], $actor);
 
@@ -144,6 +202,8 @@ final class RoleService
         $names = array_values(array_unique($names));
 
         return $this->guard->protect(function () use ($role, $models, $names, $scopes, $actor): Role {
+            $this->assertCanManageRole($actor, $role, $actor?->can('roles.manage_permissions') ?? false);
+
             $permissionIds = Permission::query()->whereIn('name', $names)->pluck('id', 'name');
             $explicit = $scopes === null
                 ? $this->currentScopes($role)
@@ -165,6 +225,14 @@ final class RoleService
             if ($problems !== []) {
                 throw ValidationException::withMessages(['permissions' => $problems]);
             }
+
+            $this->assertPermissionsWithinActorScope(
+                $actor,
+                $names,
+                $explicit,
+                $default,
+                enforceLeadPool: ! $actor?->can('roles.manage_permissions'),
+            );
 
             $before = $role->permissions()->pluck('name')->all();
             $beforeScopes = array_map(fn (DataScope $s) => $s->value, $this->currentScopes($role));
@@ -252,6 +320,14 @@ final class RoleService
      */
     public function assignRoles(User $user, array $roles, ?User $actor = null): User
     {
+        if ($actor !== null && $this->leadScope->hasLeadScope($actor)) {
+            throw new InvalidArgumentException('Unit leads must assign roles through an active unit membership.');
+        }
+
+        if (collect($roles)->contains(fn (Role $role) => $role->organizational_unit_id !== null)) {
+            throw new InvalidArgumentException('Unit-scoped roles must be assigned through an active unit membership.');
+        }
+
         $current = $user->roles()->pluck('roles.id')->all();
 
         foreach ($roles as $role) {
@@ -353,6 +429,17 @@ final class RoleService
         }
 
         return DB::transaction(function () use ($unit, $role, $reason, $includeDescendants, $expiresAt, $startsAt, $actor): OrganizationalUnitRole {
+            if ($actor !== null) {
+                $this->leadScope->lockScope($actor, [(int) $unit->getKey()]);
+                $unit = OrganizationalUnit::query()->lockForUpdate()->findOrFail($unit->getKey());
+
+                if (! $this->leadScope->canAssignRoles($actor, $unit)) {
+                    throw new InvalidArgumentException('You do not have permission to assign roles to this unit.');
+                }
+            }
+
+            $this->assertAssignableToUnit($actor, $role, $unit);
+
             $grant = OrganizationalUnitRole::create([
                 'organizational_unit_id' => $unit->getKey(),
                 'role_id' => $role->getKey(),
@@ -377,7 +464,26 @@ final class RoleService
     public function revokeUnitRole(OrganizationalUnitRole $grant, ?User $actor = null): OrganizationalUnitRole
     {
         return $this->guard->protect(function () use ($grant, $actor): OrganizationalUnitRole {
+            $grant = OrganizationalUnitRole::query()
+                ->lockForUpdate()
+                ->findOrFail($grant->getKey());
+            $unit = $grant->organizationalUnit;
+
+            if ($unit === null) {
+                throw new InvalidArgumentException('The role assignment unit no longer exists.');
+            }
+
+            if ($actor !== null) {
+                $this->leadScope->lockScope($actor, [(int) $unit->getKey()]);
+
+                if (! $this->leadScope->canAssignRoles($actor, $unit)) {
+                    throw new InvalidArgumentException('You do not have permission to revoke roles from this unit.');
+                }
+            }
+
             $grant->forceFill(['revoked_at' => now(), 'revoked_by' => $actor?->getKey()])->save();
+
+            $this->revokeRoleFromAffectedUnitMembers($grant);
 
             $this->record('unit_role.revoked', $actor, $grant, [
                 'organizational_unit_id' => $grant->organizational_unit_id,
@@ -386,6 +492,121 @@ final class RoleService
 
             return $grant;
         });
+    }
+
+    /**
+     * Remove the revoked unit role from member-level assignments in affected units
+     * (unless another active unit grant still covers that unit).
+     */
+    private function revokeRoleFromAffectedUnitMembers(OrganizationalUnitRole $grant): void
+    {
+        $unitId = (int) $grant->organizational_unit_id;
+        $candidateUnitIds = $grant->include_descendants
+            ? OrganizationalUnit::expandWithDescendants([$unitId])
+            : [$unitId];
+
+        $otherActiveGrants = OrganizationalUnitRole::query()
+            ->active()
+            ->where('role_id', $grant->role_id)
+            ->where('id', '!=', $grant->getKey())
+            ->get(['organizational_unit_id', 'include_descendants']);
+
+        $stillCoveredUnitIds = [];
+        foreach ($otherActiveGrants as $other) {
+            $otherUnitId = (int) $other->organizational_unit_id;
+            if ($other->include_descendants) {
+                array_push($stillCoveredUnitIds, ...OrganizationalUnit::expandWithDescendants([$otherUnitId]));
+            } else {
+                $stillCoveredUnitIds[] = $otherUnitId;
+            }
+        }
+
+        $affectedUnitIds = array_values(array_diff($candidateUnitIds, array_unique($stillCoveredUnitIds)));
+        if ($affectedUnitIds === []) {
+            return;
+        }
+
+        $affectedMemberships = DB::table('organizational_membership_roles as omr')
+            ->join('organizational_memberships as om', 'om.id', '=', 'omr.organizational_membership_id')
+            ->whereIn('om.organizational_unit_id', $affectedUnitIds)
+            ->where('omr.role_id', $grant->role_id)
+            ->get(['omr.id as omr_id', 'om.employee_profile_id']);
+
+        if ($affectedMemberships->isEmpty()) {
+            return;
+        }
+
+        DB::table('organizational_membership_roles')
+            ->whereIn('id', $affectedMemberships->pluck('omr_id')->all())
+            ->delete();
+
+        $role = Role::query()->find($grant->role_id);
+        if ($role === null) {
+            return;
+        }
+
+        $employeeIds = $affectedMemberships->pluck('employee_profile_id')->unique()->values()->all();
+        $employeesWithRemainingRole = DB::table('organizational_membership_roles as omr')
+            ->join('organizational_memberships as om', 'om.id', '=', 'omr.organizational_membership_id')
+            ->whereIn('om.employee_profile_id', $employeeIds)
+            ->whereNull('om.ended_at')
+            ->where('omr.role_id', $grant->role_id)
+            ->pluck('om.employee_profile_id')
+            ->all();
+
+        $employeesToStrip = array_values(array_diff($employeeIds, $employeesWithRemainingRole));
+        if ($employeesToStrip === []) {
+            return;
+        }
+
+        $users = User::query()
+            ->whereHas('employeeProfile', fn ($q) => $q->whereIn('id', $employeesToStrip))
+            ->get();
+
+        foreach ($users as $user) {
+            if ($user->hasRole($role)) {
+                $user->removeRole($role);
+            }
+        }
+    }
+
+    public function assertAssignableToUnit(
+        ?User $actor,
+        Role $role,
+        OrganizationalUnit $unit,
+    ): void {
+        $this->assertRoleOwnerContainsTarget($role, $unit);
+
+        if (
+            $actor === null
+            || ! $this->leadScope->hasLeadScope($actor)
+            || $actor->can('roles.assign')
+        ) {
+            return;
+        }
+
+        if ($role->organizational_unit_id === null) {
+            throw new InvalidArgumentException('Unit leads may only assign roles owned by their led hierarchy.');
+        }
+
+        $this->assertCanManageRole($actor, $role);
+        $this->assertPermissionsWithinActorScope(
+            $actor,
+            $role->permissions()->pluck('name')->all(),
+            $this->currentScopes($role),
+            $role->data_scope,
+        );
+    }
+
+    public function isAssignableToUnit(?User $actor, Role $role, OrganizationalUnit $unit): bool
+    {
+        try {
+            $this->assertAssignableToUnit($actor, $role, $unit);
+
+            return true;
+        } catch (InvalidArgumentException|ValidationException) {
+            return false;
+        }
     }
 
     /**
@@ -414,5 +635,85 @@ final class RoleService
     private function guardName(): string
     {
         return (string) config('auth.defaults.guard', 'web');
+    }
+
+    /**
+     * @param  list<string>  $permissions
+     * @param  array<string, DataScope>  $scopes
+     */
+    private function assertPermissionsWithinActorScope(
+        ?User $actor,
+        array $permissions,
+        array $scopes,
+        DataScope $default,
+        bool $enforceLeadPool = true,
+    ): void {
+        if ($actor === null || ! $enforceLeadPool || ! $this->leadScope->hasLeadScope($actor)) {
+            return;
+        }
+
+        $errors = [];
+
+        foreach (array_values(array_unique($permissions)) as $permission) {
+            $scope = $scopes[$permission] ?? $default;
+            $effectiveScope = $permission === 'employees.view'
+                && $actor->can('own_employees.view')
+                && ! $this->access->capable($actor, $permission, includeImplied: false)
+                    ? null
+                    : $this->access->effectiveScope($actor, $permission);
+
+            if (! ScopeCeiling::isScoped($permission)) {
+                $errors[] = "{$permission} cannot be delegated because it is not limited to an organizational data scope.";
+
+                continue;
+            }
+
+            if (
+                $effectiveScope === null
+                || ScopeCeiling::rank($scope) > ScopeCeiling::rank($effectiveScope)
+            ) {
+                $errors[] = $effectiveScope === null
+                    ? "{$permission} is not in your current permission pool."
+                    : "{$permission} ({$scope->label()}) exceeds your current {$effectiveScope->label()} access.";
+            }
+        }
+
+        if ($errors !== []) {
+            throw ValidationException::withMessages(['permissions' => $errors]);
+        }
+    }
+
+    private function assertCanManageRole(?User $actor, Role $role, bool $globalPermission = false): void
+    {
+        if (
+            $actor === null
+            || ! $this->leadScope->hasLeadScope($actor)
+            || $globalPermission
+        ) {
+            return;
+        }
+
+        $unit = $role->organizationalUnit;
+
+        if ($unit === null || ! $this->leadScope->isInLedSubtree($actor, $unit)) {
+            throw new InvalidArgumentException('You can only manage roles scoped to your led hierarchy.');
+        }
+    }
+
+    private function assertRoleOwnerContainsTarget(Role $role, OrganizationalUnit $target): void
+    {
+        if ($role->organizational_unit_id === null) {
+            return;
+        }
+
+        $owner = $role->organizationalUnit;
+
+        if ($owner === null || ! in_array(
+            (int) $target->getKey(),
+            OrganizationalUnit::expandWithDescendants([(int) $owner->getKey()]),
+            true,
+        )) {
+            throw new InvalidArgumentException('This role can only be assigned within its owning unit hierarchy.');
+        }
     }
 }

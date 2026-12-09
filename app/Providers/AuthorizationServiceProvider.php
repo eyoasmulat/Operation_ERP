@@ -7,6 +7,7 @@ use App\Authorization\CorePermissions;
 use App\Authorization\InactiveAccountRestriction;
 use App\Authorization\PermissionRegistry;
 use App\Authorization\ScopeRegistry;
+use App\Authorization\UnitLeadScope;
 use App\Models\EmployeeProfile;
 use App\Models\OrganizationalMembership;
 use App\Models\OrganizationalUnit;
@@ -33,6 +34,7 @@ class AuthorizationServiceProvider extends ServiceProvider
             $resolver = new AccessResolver(
                 $app->make(PermissionRegistry::class),
                 $app->make(ScopeRegistry::class),
+                $app->make(UnitLeadScope::class),
             );
 
             $resolver->addRestriction(new InactiveAccountRestriction);

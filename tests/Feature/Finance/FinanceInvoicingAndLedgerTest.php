@@ -194,11 +194,14 @@ class FinanceInvoicingAndLedgerTest extends TestCase
         $this->assertEquals(0.00, (float) $invoice->balance_due);
         $this->assertSame(2, FinanceJournalEntry::query()->count());
 
-        // Create a draft invoice while the period is open, then close the period.
+        // Create a draft invoice backdated into a period that is still open, then close only that period.
+        // Today's period stays open so the finance setup guard does not intercept the requests below.
+        $backdated = now()->subMonthNoOverflow()->toDateString();
+
         $this->actingAs($manager)
             ->post('/finance/invoices', [
                 'customer_id' => $customer->id,
-                'issue_date' => now()->toDateString(),
+                'issue_date' => $backdated,
                 'due_date' => now()->addDays(15)->toDateString(),
                 'items' => [
                     ['description' => 'Blocked', 'quantity' => 1, 'unit_price' => 1000],
@@ -208,16 +211,21 @@ class FinanceInvoicingAndLedgerTest extends TestCase
 
         $blockedInvoice = FinanceInvoice::query()->latest('id')->firstOrFail();
 
-        // Closing the current fiscal period blocks both creating new invoices and posting existing drafts in that date range.
-        FinanceFiscalPeriod::query()->update([
-            'status' => FiscalPeriodStatus::Closed->value,
-            'closed_at' => now(),
-        ]);
+        // Closing the backdated invoice's fiscal period blocks both creating new invoices in that
+        // date range and posting existing drafts whose journal date falls in it.
+        FinanceFiscalPeriod::query()
+            ->whereDate('starts_on', '<=', $backdated)
+            ->whereDate('ends_on', '>=', $backdated)
+            ->firstOrFail()
+            ->update([
+                'status' => FiscalPeriodStatus::Closed->value,
+                'closed_at' => now(),
+            ]);
 
         $this->actingAs($manager)
             ->post('/finance/invoices', [
                 'customer_id' => $customer->id,
-                'issue_date' => now()->toDateString(),
+                'issue_date' => $backdated,
                 'due_date' => now()->addDays(15)->toDateString(),
                 'items' => [
                     ['description' => 'Blocked on Create', 'quantity' => 1, 'unit_price' => 1000],

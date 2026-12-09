@@ -1,6 +1,6 @@
 import { Head, router, usePage } from '@inertiajs/react';
 import { useState, useEffect, type ReactNode } from 'react';
-import { UserCheck, Layers, X } from 'lucide-react';
+import { Upload, UserCheck, Layers, X } from 'lucide-react';
 import FlashMessage from '../../../components/common/flash-message';
 import ModuleSubnav from '../../../components/common/module-subnav';
 import PageHeader from '../../../components/common/page-header';
@@ -21,6 +21,7 @@ import ButtonLink from '../../../components/ui/button-link';
 import { IconDownload, IconPlus } from '../../../components/ui/icons';
 import AppLayout from '../../../layouts/app-layout';
 import type { Option, StatusOption } from '../../../types/crm';
+import type { SharedProps } from '../../../types';
 
 type PageProps = {
     filters: { status: string };
@@ -62,6 +63,8 @@ export default function LeadsIndex() {
         organizationalUnits = [],
         can_manage: canManage = false,
     } = usePage<PageProps>().props;
+
+    const canImport = usePage<SharedProps>().props.auth.permissions.includes('crm_leads.import');
 
     const initialValues = {
         status: filters?.status === 'all' ? '' : (filters?.status ?? ''),
@@ -351,10 +354,18 @@ export default function LeadsIndex() {
                 title="Leads"
                 description="Manage leads and follow them through the pipeline."
                 actions={
-                    <ButtonLink href="/crm/leads/create">
-                        <IconPlus className="size-4" />
-                        New lead
-                    </ButtonLink>
+                    <div className="flex items-center gap-2">
+                        {canImport && (
+                            <ButtonLink href="/crm/leads/import" variant="secondary">
+                                <Upload className="size-4" />
+                                Import
+                            </ButtonLink>
+                        )}
+                        <ButtonLink href="/crm/leads/create">
+                            <IconPlus className="size-4" />
+                            New lead
+                        </ButtonLink>
+                    </div>
                 }
             />
             <ModuleSubnav module="leads" />

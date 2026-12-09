@@ -48,6 +48,7 @@ final class FinanceLegacyImportService
         private readonly FinanceBillService $bills,
         private readonly IdSequenceService $ids,
         private readonly AuditTrail $audit,
+        private readonly FinanceSystemAccounts $accounts,
     ) {}
 
     /**
@@ -304,7 +305,7 @@ final class FinanceLegacyImportService
     private function validateOpeningBalances(array $rawRows): array
     {
         $accountsByCode = FinanceAccount::query()->active()->get()->keyBy('code');
-        $equityPlugAccount = FinanceAccount::query()->where('code', '3000')->first();
+        $equityPlugAccount = $this->accounts->accountOrNull('owners_equity');
 
         $normalized = [];
         $errors = [];
@@ -531,7 +532,7 @@ final class FinanceLegacyImportService
             $qty = $this->parsePositiveFloat($raw['quantity'] ?? '');
             $unitPrice = $this->parsePositiveFloat($raw['unit_price'] ?? '');
             $taxCode = strtoupper(trim((string) ($raw['tax_code'] ?? '')));
-            $revCode = trim((string) ($raw['revenue_account_code'] ?? '')) ?: '4000';
+            $revCode = trim((string) ($raw['revenue_account_code'] ?? '')) ?: $this->defaultRevenueCode();
             $currency = strtoupper(trim((string) ($raw['currency'] ?? 'ETB')) ?: 'ETB');
 
             if ($customerName === '') {
@@ -1178,6 +1179,11 @@ final class FinanceLegacyImportService
             ->whereRaw('LOWER(name) = ?', [strtolower($name)])
             ->lockForUpdate()
             ->first();
+    }
+
+    private function defaultRevenueCode(): string
+    {
+        return (string) config('finance.system_accounts.revenue.code', '4000');
     }
 
     private function hasOpenFiscalPeriod(string $date): bool

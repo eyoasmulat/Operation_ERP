@@ -34,7 +34,20 @@ export type TaskRow = {
 
 export type ChartPoint = { key: string; label: string; value: number; href: string };
 
+export type ApprovalItem = {
+    id: string;
+    kind: string;
+    tone: MetricTone;
+    title: string;
+    meta: string;
+    at: string | null;
+    href: string;
+    approve_url: string | null;
+    action_hint: string | null;
+};
+
 export type DashboardPanels = {
+    'panel.approvals'?: { total: number; items: ApprovalItem[] };
     'panel.my_work'?: { href: string; rows: TaskRow[] };
     'panel.deadlines'?: { href: string; rows: TaskRow[] };
     'panel.attention'?: { items: { type: string; tone: MetricTone; title: string; meta: string; href: string }[] };
@@ -84,5 +97,6 @@ export type DashboardProps = {
     filters: { scope: 'all' | 'mine'; unit: number | null; created_from: string | null; created_to: string | null };
     units: { id: number; name: string }[];
     settings: { featured_metric_count: number; list_limit: number; on_time_warning_threshold: number };
+    realtime?: { channels: string[]; poll_seconds?: number };
     can: { configure: boolean; manageDefaults: boolean };
 };

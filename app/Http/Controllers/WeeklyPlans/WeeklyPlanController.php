@@ -168,8 +168,27 @@ class WeeklyPlanController extends AccessController
             'commitments.carriedTo:id,weekly_plan_id',
             'commitments.carriedTo.plan:id,plan_number',
             'commitments.evidence.uploader:id,name',
+            'commitments.reviewer:id,name',
             'statusHistory.changedBy:id,name',
         ]);
+
+        $latestDecisionEntry = $weeklyPlan->statusHistory
+            ->filter(fn ($h): bool => $h->to_status === 'active'
+                || ($h->from_status === 'pending_approval' && $h->to_status === 'draft')
+                || $h->to_status === 'cancelled')
+            ->sortByDesc('id')
+            ->first();
+
+        $latestDecision = $latestDecisionEntry === null ? null : [
+            'action' => match ($latestDecisionEntry->to_status) {
+                'active' => 'approved',
+                'cancelled' => 'cancelled',
+                default => 'returned',
+            },
+            'by' => $latestDecisionEntry->changedBy?->name,
+            'at' => $latestDecisionEntry->created_at?->toDateTimeString(),
+            'reason' => $latestDecisionEntry->reason,
+        ];
 
         $metrics = $this->metrics->for($weeklyPlan);
         $assigneeNames = User::query()
@@ -247,6 +266,7 @@ class WeeklyPlanController extends AccessController
                 ],
                 'owner' => $weeklyPlan->owner?->name,
                 'reviewer' => $weeklyPlan->reviewer?->name,
+                'latest_decision' => $latestDecision,
                 'capacity_hours_per_assignee' => $weeklyPlan->capacity_hours_per_assignee,
                 'status' => $weeklyPlan->status,
                 'status_label' => $labels[$weeklyPlan->status] ?? $weeklyPlan->status,
@@ -299,6 +319,7 @@ class WeeklyPlanController extends AccessController
                 'submitted_at' => $c->submitted_at?->toDateTimeString(),
                 'review_notes' => $c->review_notes,
                 'reviewed_at' => $c->reviewed_at?->toDateTimeString(),
+                'reviewed_by' => $c->reviewer?->name,
                 'variance_reason' => $c->variance_reason,
                 'dependencies' => $c->dependencies->map(fn ($dependency): array => [
                     'id' => $dependency->id,

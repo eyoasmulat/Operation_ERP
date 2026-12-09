@@ -191,6 +191,22 @@ export type LeadDetail = {
     numerical_score?: number | null;
     score_source?: 'manual' | 'auto' | string | null;
     qualification_progress?: number | null;
+    products?: {
+        id: number;
+        name: string;
+        sku?: string | null;
+        unit_price?: number | string | null;
+        currency?: string | null;
+        pivot?: {
+            product_plan_id?: number | null;
+            plan_name?: string | null;
+            description?: string | null;
+            quantity?: number | string | null;
+            unit_price?: number | string | null;
+            discount_amount?: number | string | null;
+            sort_order?: number | null;
+        };
+    }[];
     created_at: string;
 };
 
@@ -229,6 +245,7 @@ export type LeadFormData = {
     organizational_unit_id?: string;
     notes: string;
     status?: string;
+    line_items?: OpportunityLine[];
     custom_fields?: Record<string, any>;
 };
 

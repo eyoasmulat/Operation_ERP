@@ -1,6 +1,7 @@
 import { Head, useForm } from '@inertiajs/react';
 import { useState, useEffect, type FormEvent, type ReactNode } from 'react';
 import CustomFieldsForm from '../../../components/crm/custom-fields-form';
+import OpportunityLines, { type Product } from '../../../components/crm/opportunity-lines';
 import PageHeader from '../../../components/common/page-header';
 import FormSection from '../../../components/crm/form-section';
 import Button from '../../../components/ui/button';
@@ -11,7 +12,7 @@ import Textarea from '../../../components/ui/textarea';
 import ValidationSummary from '../../../components/ui/validation-summary';
 import { SearchableSelect } from '../../../components/common/searchable-select';
 import AppLayout from '../../../layouts/app-layout';
-import type { FieldDefinition, Option } from '../../../types/crm';
+import type { FieldDefinition, OpportunityLine, Option } from '../../../types/crm';
 
 type DuplicateResult = {
     type: 'contact' | 'organization' | 'customer';
@@ -28,10 +29,12 @@ type Props = {
     users: Option[];
     organizationalUnits?: Option[];
     can_assign?: boolean;
+    can_create_organization?: boolean;
     organizations?: { id: number; name: string }[];
     contacts?: { id: number; first_name: string; last_name: string; email?: string; organization_id?: number | null }[];
     customers?: { id: number; number: string; party_type: string; organization?: { name: string }; contact?: { first_name: string; last_name: string } }[];
     fieldDefinitions?: FieldDefinition[];
+    products?: Product[];
     initial?: {
         entry_mode?: string;
         contact_id?: string | number;
@@ -47,10 +50,12 @@ export default function LeadsCreate({
     users = [],
     organizationalUnits = [],
     can_assign = false,
+    can_create_organization = false,
     organizations = [],
     contacts = [],
     customers = [],
     fieldDefinitions = [],
+    products = [],
     initial = {},
 }: Props) {
     const defaultMode = (initial.entry_mode as any) || (initial.customer_id ? 'existing_customer' : initial.organization_id ? 'existing_organization' : initial.contact_id ? 'existing_contact' : 'new_person');
@@ -70,12 +75,17 @@ export default function LeadsCreate({
         organizational_unit_id: '',
         notes: '',
         organization_id: initial.organization_id ? String(initial.organization_id) : '',
+        create_organization_now: false,
+        organization_name: '',
+        organization_email: '',
+        organization_phone: '',
         contact_id: initial.contact_id ? String(initial.contact_id) : '',
         customer_id: initial.customer_id ? String(initial.customer_id) : '',
         link_contact_to_organization: false,
         confirm_duplicate: false,
         budget_min: '',
         budget_max: '',
+        line_items: [] as OpportunityLine[],
         custom_fields: {} as Record<string, any>,
     });
 
@@ -120,6 +130,20 @@ export default function LeadsCreate({
         ? contacts.filter((c) => String(c.organization_id) === String(data.organization_id))
         : contacts;
 
+    // Inline organization creation only exists in the new_person branch of LeadIntakeService,
+    // so drop those fields when the user switches to another intake mode.
+    function selectEntryMode(mode: string) {
+        const keep = mode === 'new_person';
+        setData((prev) => ({
+            ...prev,
+            entry_mode: mode,
+            create_organization_now: keep ? prev.create_organization_now : false,
+            organization_name: keep ? prev.organization_name : '',
+            organization_email: keep ? prev.organization_email : '',
+            organization_phone: keep ? prev.organization_phone : '',
+        }));
+    }
+
     function submit(e: FormEvent) {
         e.preventDefault();
         post('/crm/leads');
@@ -152,7 +176,7 @@ export default function LeadsCreate({
                             <button
                                 key={mode.id}
                                 type="button"
-                                onClick={() => setData('entry_mode', mode.id)}
+                                onClick={() => selectEntryMode(mode.id)}
                                 className={`rounded-xl border px-3 py-2 text-xs font-medium transition-all ${data.entry_mode === mode.id
                                     ? 'border-primary bg-primary/10 text-primary font-semibold shadow-xs'
                                     : 'border-border bg-muted/40 text-muted-foreground hover:bg-muted'
@@ -164,8 +188,8 @@ export default function LeadsCreate({
                     </div>
                 </div>
 
-                {/* Exact duplicate warnings */}
-                {exactWarnings.length > 0 && (
+                {/* Exact duplicate warnings, or a server-side duplicate rejection */}
+                {(exactWarnings.length > 0 || errors.confirm_duplicate) && (
                     <div className="rounded-2xl border border-red-500/30 bg-gray-500/10 p-4 text-sm text-red-700 dark:text-red-400">
                         <div className="font-semibold flex items-center gap-2">
                             <span>⚠️ Existing Match Found:</span>
@@ -174,6 +198,7 @@ export default function LeadsCreate({
                             {exactWarnings.map((w, idx) => (
                                 <li key={idx}>{w.message}</li>
                             ))}
+                            {errors.confirm_duplicate && <li>{errors.confirm_duplicate}</li>}
                         </ul>
                         <div className="mt-3 flex items-center gap-2">
                             <label className="flex items-center gap-2 text-xs font-medium cursor-pointer">
@@ -386,6 +411,63 @@ export default function LeadsCreate({
                     </FormSection>
                 )}
 
+                {/* Inline organization creation (new person only) */}
+                {data.entry_mode === 'new_person' && can_create_organization && (
+                    <FormSection
+                        title="Organization (Optional)"
+                        description="Create a new organization record for this lead instead of linking an existing one."
+                    >
+                        <label className="flex w-fit cursor-pointer items-center gap-2 text-sm font-medium text-foreground">
+                            <input
+                                type="checkbox"
+                                checked={data.create_organization_now}
+                                onChange={(e) => {
+                                    const checked = e.target.checked;
+                                    setData((prev) => ({
+                                        ...prev,
+                                        create_organization_now: checked,
+                                        organization_name: checked ? prev.organization_name : '',
+                                        organization_email: checked ? prev.organization_email : '',
+                                        organization_phone: checked ? prev.organization_phone : '',
+                                    }));
+                                }}
+                                className="rounded border-border"
+                            />
+                            Create a new organization now
+                        </label>
+
+                        {data.create_organization_now && (
+                            <div className="grid gap-4 md:grid-cols-2">
+                                <FormField label="Organization name" htmlFor="organization_name" error={errors.organization_name} required>
+                                    <Input
+                                        id="organization_name"
+                                        value={data.organization_name}
+                                        onChange={(e) => setData('organization_name', e.target.value)}
+                                        hasError={!!errors.organization_name}
+                                    />
+                                </FormField>
+                                <FormField label="Organization email" htmlFor="organization_email" error={errors.organization_email}>
+                                    <Input
+                                        id="organization_email"
+                                        type="email"
+                                        value={data.organization_email}
+                                        onChange={(e) => setData('organization_email', e.target.value)}
+                                        hasError={!!errors.organization_email}
+                                    />
+                                </FormField>
+                                <FormField label="Organization phone" htmlFor="organization_phone" error={errors.organization_phone}>
+                                    <Input
+                                        id="organization_phone"
+                                        value={data.organization_phone}
+                                        onChange={(e) => setData('organization_phone', e.target.value)}
+                                        hasError={!!errors.organization_phone}
+                                    />
+                                </FormField>
+                            </div>
+                        )}
+                    </FormSection>
+                )}
+
                 {/* Lead Sourcing & Budget */}
                 <FormSection title="Sourcing & Budget">
                     <div className="grid gap-4 md:grid-cols-2">
@@ -493,6 +575,14 @@ export default function LeadsCreate({
                         />
                     </FormField>
                 </FormSection>
+
+                {/* Products of interest */}
+                {products.length > 0 && (
+                    <FormSection title="Products of interest">
+                        <OpportunityLines items={data.line_items} products={products} onChange={(line_items) => setData('line_items', line_items)} />
+                        {errors.line_items && <p className="text-sm text-destructive">{errors.line_items}</p>}
+                    </FormSection>
+                )}
 
                 {/* Custom Fields */}
                 <FormSection title="Custom Fields">

@@ -2,10 +2,13 @@
 
 namespace Tests\Feature\Authorization;
 
+use App\Authorization\DataScope;
 use App\Authorization\PermissionRegistry;
 use App\Authorization\PermissionSynchronizer;
 use App\Models\Permission;
+use App\Models\Role;
 use App\Models\User;
+use Database\Seeders\RoleCatalogSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use InvalidArgumentException;
 use Tests\Concerns\InteractsWithAccessControl;
@@ -19,14 +22,53 @@ class PermissionRegistryTest extends TestCase
     {
         $registry = app(PermissionRegistry::class);
 
-        foreach (['accounts.create', 'roles.assign', 'employees.view_sensitive', 'organizational_units.update', 'system_settings.update', 'notifications.manage'] as $name) {
+        foreach ([
+            'accounts.create',
+            'roles.assign',
+            'employees.view_sensitive',
+            'organizational_units.update',
+            'own_organizational_units.view',
+            'own_organizational_units.create',
+            'own_organizational_units.update',
+            'own_employees.view',
+            'own_roles.view',
+            'own_roles.create',
+            'own_roles.assign',
+            'system_settings.update',
+            'notifications.manage', 'executive_digest.receive',
+        ] as $name) {
             $this->assertTrue($registry->has($name), "{$name} should be registered");
         }
 
         $critical = $registry->criticalNames();
         sort($critical);
 
-        $this->assertSame(['access_grants.manage', 'audit_alerts.manage', 'roles.assign', 'roles.manage_permissions', 'workflow.manage'], $critical);
+        $this->assertSame([
+            'access_grants.manage',
+            'audit_alerts.manage',
+            'payroll.approve',
+            'payroll.finalize',
+            'payroll.manage_components',
+            'payroll.manage_pension',
+            'payroll.manage_salaries',
+            'payroll.manage_tax',
+            'payroll.save',
+            'payroll.submit',
+            'roles.assign',
+            'roles.manage_permissions',
+            'workflow.manage',
+        ], $critical);
+    }
+
+    public function test_department_head_role_uses_scoped_organizational_unit_view(): void
+    {
+        $this->seed(RoleCatalogSeeder::class);
+        $role = Role::query()->where('name', 'Department Head')->firstOrFail();
+
+        $this->assertTrue($role->permissions()->where('name', 'own_organizational_units.view')->exists());
+        $this->assertTrue($role->permissions()->where('name', 'own_employees.view')->exists());
+        $this->assertFalse($role->permissions()->where('name', 'organizational_units.view')->exists());
+        $this->assertFalse($role->permissions()->where('name', 'employees.view')->exists());
     }
 
     public function test_a_new_module_can_register_permissions_without_changing_the_authorization_system(): void
@@ -95,6 +137,20 @@ class PermissionRegistryTest extends TestCase
         $this->assertFalse($admin->fresh()->permissions()->where('name', 'crm_audit.view')->exists());
         $this->assertTrue($admin->fresh()->permissions()->where('name', 'brand_new_mod.view')->exists());
         $this->assertDatabaseHas('permissions', ['name' => 'crm_audit.view']);
+    }
+
+    public function test_permission_sync_grants_executive_digest_access_to_the_initial_administrator_role(): void
+    {
+        $administrator = Role::query()->create([
+            'name' => (string) config('authorization.initial_administrator_role'),
+            'guard_name' => 'web',
+            'data_scope' => DataScope::All,
+            'is_active' => true,
+        ]);
+
+        app(PermissionSynchronizer::class)->sync();
+
+        $this->assertTrue($administrator->fresh()->permissions()->where('name', 'executive_digest.receive')->exists());
     }
 
     public function test_sync_updates_changed_metadata(): void

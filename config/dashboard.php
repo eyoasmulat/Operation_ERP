@@ -8,6 +8,9 @@ return [
     */
     'cache_seconds' => (int) env('DASHBOARD_CACHE_SECONDS', 0),
 
+    // Seconds between automatic background dashboard refreshes when the tab is active.
+    'poll_seconds' => max(5, (int) env('DASHBOARD_POLL_SECONDS', 10)),
+
     // Rows shown in list panels (deadlines, my work, needs attention, activity, notifications).
     'list_limit' => (int) env('DASHBOARD_LIST_LIMIT', 5),
 
@@ -54,6 +57,7 @@ return [
         'meetings.actions_open',
         'documents.awaiting_review',
         'documents.expiring',
+        'panel.approvals',
         'panel.my_work',
         'panel.deadlines',
         'panel.attention',

@@ -76,4 +76,24 @@ class LookupDataTablesTest extends TestCase
             str_contains((string) $response->headers->get('content-disposition'), '.csv')
         );
     }
+
+    public function test_crm_customer_user_without_crm_settings_manage_can_load_school_types_page_and_datatable(): void
+    {
+        $crmUser = $this->userWithPermissions([
+            'crm_customers.view',
+            'crm_customers.update',
+        ], DataScope::All);
+
+        $this->actingAs($crmUser)->get('/crm/schools/types')->assertOk();
+
+        $this->actingAs($crmUser)
+            ->getJson(route('settings.lookups.data', ['type' => 'school_types']))
+            ->assertOk()
+            ->assertJsonStructure(['data', 'recordsTotal', 'recordsFiltered', 'draw']);
+
+        $this->actingAs($crmUser)
+            ->getJson(route('settings.lookups.data', ['type' => 'school_document_types']))
+            ->assertOk()
+            ->assertJsonStructure(['data', 'recordsTotal', 'recordsFiltered', 'draw']);
+    }
 }

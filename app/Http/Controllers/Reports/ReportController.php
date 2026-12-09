@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Reports;
 
 use App\Authorization\AccessResolver;
+use App\Authorization\UnitLeadScope;
 use App\Http\Controllers\Controller;
 use App\Models\OrganizationalUnit;
 use App\Models\TicketCategory;
@@ -23,7 +24,10 @@ use Yajra\DataTables\Facades\DataTables;
 
 class ReportController extends Controller
 {
-    public function __construct(private readonly ReportRegistry $reports) {}
+    public function __construct(
+        private readonly ReportRegistry $reports,
+        private readonly UnitLeadScope $leadScope,
+    ) {}
 
     public function index(Request $request): Response
     {
@@ -177,7 +181,11 @@ class ReportController extends Controller
             $units = OrganizationalUnit::query()->where('is_active', true)->orderBy('name');
 
             if (! $user->can('organizational_units.view')) {
-                $units->whereIn('id', app(AccessResolver::class)->unitIdsOf($user));
+                if ($user->can('own_organizational_units.view')) {
+                    $units->whereIn('id', $this->leadScope->viewableUnitIds($user) ?? []);
+                } else {
+                    $units->whereIn('id', app(AccessResolver::class)->unitIdsOf($user));
+                }
             }
 
             $options['units'] = $units->get(['id', 'name'])->map(fn ($u) => ['value' => (int) $u->id, 'label' => (string) $u->name])->all();

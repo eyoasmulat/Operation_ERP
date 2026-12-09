@@ -71,6 +71,14 @@ class EmployeeProfile extends Model implements AccessControlled
         return $this->hasMany(EmployeeDocument::class);
     }
 
+    /**
+     * Salary history and salary profiles belonging to this employee.
+     */
+    public function salaries(): HasMany
+    {
+        return $this->hasMany(EmployeeSalary::class, 'employee_profile_id');
+    }
+
     public function accessOwnerUserId(): ?int
     {
         return $this->user_id === null ? null : (int) $this->user_id;

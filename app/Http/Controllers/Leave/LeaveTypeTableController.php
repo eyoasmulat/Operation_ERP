@@ -95,6 +95,14 @@ class LeaveTypeTableController extends Controller
             })
 
             ->addColumn(
+                'payment',
+                fn (LeaveType $t): string => DataTableHtml::badge(
+                    $t->is_paid ? 'Paid' : 'Unpaid',
+                    $t->is_paid ? 'green' : 'orange'
+                )
+            )
+
+            ->addColumn(
                 'counting',
                 fn (LeaveType $t) => $t->day_counting === 'calendar_days'
                     ? 'Calendar days'
@@ -145,6 +153,7 @@ class LeaveTypeTableController extends Controller
                         ? ''
                         : (string) (float) $t->annual_days,
                     'day-counting' => $t->day_counting,
+                    'is-paid' => $t->is_paid ? '1' : '0',
                     'approval' => $t->requires_approval ? '1' : '0',
                     'half-day' => $t->allows_half_day ? '1' : '0',
                     'document' => $t->requires_document ? '1' : '0',
@@ -153,7 +162,6 @@ class LeaveTypeTableController extends Controller
 
                 $buttons = [];
 
-                // Edit icon — matches Organizational Units.
                 $buttons[] = DataTableHtml::iconAction(
                     'leave-type-edit',
                     '<svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 4 4 4"/><path d="M4 20l4.5-1 11-11a2.1 2.1 0 0 0-3-3l-11 11L4 20Z"/></svg>',
@@ -161,7 +169,6 @@ class LeaveTypeTableController extends Controller
                     $data
                 );
 
-                // View requests icon
                 $buttons[] = DataTableHtml::iconAction(
                     'leave-type-view-requests',
                     '<svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg>',
@@ -169,7 +176,6 @@ class LeaveTypeTableController extends Controller
                     $data
                 );
 
-                // Activate or deactivate icon
                 if ($t->is_active) {
                     $buttons[] = DataTableHtml::iconAction(
                         'leave-type-deactivate',
@@ -210,6 +216,7 @@ class LeaveTypeTableController extends Controller
             ->rawColumns([
                 'type',
                 'annual_days',
+                'payment',
                 'rules',
                 'status',
                 'actions',
@@ -218,6 +225,7 @@ class LeaveTypeTableController extends Controller
             ->only([
                 'type',
                 'annual_days',
+                'payment',
                 'counting',
                 'rules',
                 'requests_count',

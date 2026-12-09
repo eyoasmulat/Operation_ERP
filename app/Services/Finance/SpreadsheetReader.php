@@ -24,7 +24,23 @@ final class SpreadsheetReader
             ]);
         }
 
-        $rawRows = $ext === 'xlsx'
+        return $this->readPath($path, $ext);
+    }
+
+    /**
+     * Parse a CSV or XLSX file already on disk. Used by queued jobs that re-read a stored upload.
+     *
+     * @return list<array<string, string>>
+     */
+    public function readPath(string $path, string $ext): array
+    {
+        if (! is_file($path)) {
+            throw ValidationException::withMessages([
+                'file' => 'The stored import file could not be found.',
+            ]);
+        }
+
+        $rawRows = strtolower($ext) === 'xlsx'
             ? $this->readXlsx($path)
             : $this->readCsv($path);
 

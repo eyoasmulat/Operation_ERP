@@ -1,8 +1,9 @@
 import { useForm } from '@inertiajs/react';
 import type { FormEvent } from 'react';
-import type { FieldDefinition, LeadFormData, Option, StatusOption } from '../../types/crm';
+import type { FieldDefinition, LeadFormData, OpportunityLine, Option, StatusOption } from '../../types/crm';
 import CustomFieldsForm from './custom-fields-form';
 import FormSection from './form-section';
+import OpportunityLines, { type Product } from './opportunity-lines';
 import Button from '../ui/button';
 import ButtonLink from '../ui/button-link';
 import FormField from '../ui/form-field';
@@ -20,6 +21,7 @@ type Props = {
     canAssign?: boolean;
     statuses?: StatusOption[];
     definitions?: FieldDefinition[];
+    products?: Product[];
     method: 'post' | 'put';
     url: string;
     submitLabel: string;
@@ -34,6 +36,7 @@ export default function LeadForm({
     canAssign = false,
     statuses = [],
     definitions = [],
+    products = [],
     method,
     url,
     submitLabel,
@@ -167,6 +170,13 @@ export default function LeadForm({
                     <Textarea id="notes" value={data.notes} onChange={(e) => setData('notes', e.target.value)} hasError={!!errors.notes} />
                 </FormField>
             </FormSection>
+
+            {products.length > 0 && (
+                <FormSection title="Products of interest">
+                    <OpportunityLines items={data.line_items ?? []} products={products} onChange={(line_items) => setData('line_items', line_items)} />
+                    {errors.line_items && <p className="text-sm text-destructive">{errors.line_items}</p>}
+                </FormSection>
+            )}
 
             <FormSection title="Custom Fields">
                 <CustomFieldsForm

@@ -12,6 +12,7 @@ use App\Models\FinanceTaxType;
 use App\Models\OrganizationalUnit;
 use App\Models\Project;
 use App\Models\User;
+use Database\Seeders\FinanceFoundationSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Concerns\InteractsWithAccessControl;
@@ -109,8 +110,11 @@ class FinanceConfigurationAdminTest extends TestCase
 
     public function test_tax_rates_crud_and_default_uniqueness_per_type(): void
     {
+        // Non-allowlisted finance routes require a complete setup.
+        $this->seed(FinanceFoundationSeeder::class);
+
         $manager = $this->userWithPermissions(['finance_settings.view', 'finance_settings.manage']);
-        $taxAccount = FinanceAccount::factory()->create(['code' => '2100', 'type' => AccountType::Liability->value]);
+        $taxAccount = FinanceAccount::query()->where('code', '2100')->firstOrFail();
 
         // Create a custom dynamic tax type.
         $this->actingAs($manager)->get('/finance/tax-types')->assertOk();
@@ -246,6 +250,9 @@ class FinanceConfigurationAdminTest extends TestCase
 
     public function test_cost_centers_crud_links_unit_project_and_manager(): void
     {
+        // Cost center routes are outside the setup allow-list.
+        $this->seed(FinanceFoundationSeeder::class);
+
         $manager = $this->userWithPermissions(['finance_settings.view', 'finance_settings.manage']);
         $unit = OrganizationalUnit::factory()->create();
         $project = Project::factory()->create(['organizational_unit_id' => $unit->id]);

@@ -12,6 +12,7 @@ use App\Models\Lookup;
 use App\Models\Opportunity;
 use App\Models\Organization;
 use App\Models\PipelineStage;
+use App\Models\Product;
 use App\Models\User;
 use App\Services\Notifications\NotificationDispatcher;
 use App\Services\Settings\SettingsService;
@@ -442,6 +443,35 @@ class LeadConversionService
 
         $this->pipeline->recordInitialStage($opportunity, $actor, 'Created from lead conversion');
         $this->followUps->scheduleFor($opportunity, 'created', $actor);
+
+        // Seed line items from the lead's product lines (snapshots frozen by the quoting service).
+        $leadLines = $lead->products()->get([
+            'products.id',
+            'products.name',
+            'products.sku',
+            'products.unit_price',
+            'lead_product.product_plan_id',
+            'lead_product.plan_name',
+            'lead_product.description',
+            'lead_product.quantity',
+            'lead_product.unit_price as pivot_unit_price',
+            'lead_product.discount_amount',
+        ]);
+
+        if ($leadLines->isNotEmpty()) {
+            app(OpportunityQuotingService::class)->syncLineItems(
+                $opportunity,
+                $leadLines->map(fn (Product $product) => [
+                    'product_id' => $product->id,
+                    'product_plan_id' => $product->pivot->product_plan_id,
+                    'plan_name' => $product->pivot->plan_name,
+                    'description' => $product->pivot->description,
+                    'quantity' => $product->pivot->quantity,
+                    'unit_price' => $product->pivot->unit_price,
+                    'discount_amount' => $product->pivot->discount_amount,
+                ])->all()
+            );
+        }
 
         return $opportunity;
     }

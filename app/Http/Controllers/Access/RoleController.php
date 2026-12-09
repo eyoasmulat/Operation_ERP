@@ -2,13 +2,16 @@
 
 namespace App\Http\Controllers\Access;
 
+use App\Authorization\AccessResolver;
 use App\Authorization\DataScope;
 use App\Authorization\PermissionDefinition;
 use App\Authorization\PermissionRegistry;
 use App\Authorization\ScopeCeiling;
+use App\Authorization\UnitLeadScope;
 use App\Http\Requests\Access\StoreRoleRequest;
 use App\Http\Requests\Access\SyncRolePermissionsRequest;
 use App\Http\Requests\Access\UpdateRoleRequest;
+use App\Models\OrganizationalUnit;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\Access\RoleService;
@@ -29,6 +32,8 @@ class RoleController extends AccessController
     public function __construct(
         private readonly RoleService $roles,
         private readonly PermissionRegistry $registry,
+        private readonly UnitLeadScope $leadScope,
+        private readonly AccessResolver $access,
     ) {}
 
     public function index(Request $request): Response
@@ -49,18 +54,24 @@ class RoleController extends AccessController
     {
         $actor = $request->user();
         $canCreate = $actor->can('create', Role::class);
-        $canUpdate = $actor->can('roles.update');
-
         $assignments = config('permission.table_names.model_has_roles', 'model_has_roles');
         $rolesTable = (new Role)->getTable();
 
         // withCount() first: it adds roles.* itself only while nothing else is selected.
         $roles = Role::query()
+            ->with('organizationalUnit:id,name')
             ->withCount('permissions')
             ->addSelect(['users_count' => DB::table($assignments)
                 ->selectRaw('count(*)')
                 ->whereColumn("{$assignments}.role_id", "{$rolesTable}.id")
                 ->where("{$assignments}.model_type", (new User)->getMorphClass())]);
+        $visibleUnitIds = $actor->can('roles.view')
+            ? null
+            : $this->leadScope->visibleUnitIds($actor);
+
+        if ($visibleUnitIds !== null) {
+            $roles->whereIn('organizational_unit_id', $visibleUnitIds);
+        }
 
         return DataTables::eloquent($roles)
             ->filter(function ($query) use ($request): void {
@@ -77,15 +88,18 @@ class RoleController extends AccessController
             ->editColumn('name', fn (Role $role) => '<div class="font-semibold text-foreground">'.e($role->name).'</div>'
                 .($role->description ? '<div class="text-xs text-muted-foreground">'.e($role->description).'</div>' : ''))
             ->addColumn('data_scope_label', fn (Role $role) => $role->data_scope->label())
+            ->addColumn('owner_unit_label', fn (Role $role) => $role->organizationalUnit?->name ?? 'Global role')
             ->addColumn('status', fn (Role $role) => DataTableHtml::badge($role->is_active ? 'active' : 'inactive', $role->is_active ? 'green' : 'slate'))
-            ->addColumn('actions', function (Role $role) use ($canUpdate, $canCreate): string {
+            ->addColumn('actions', function (Role $role) use ($actor, $canCreate): string {
                 $buttons = [];
+                $canUpdate = $actor->can('update', $role);
+                $canDuplicate = $canCreate && $actor->can('view', $role);
 
                 if ($canUpdate) {
                     $buttons[] = DataTableHtml::editLink('/access/roles/'.$role->id.'/edit', 'Edit role');
                 }
 
-                if ($canCreate) {
+                if ($canDuplicate) {
                     $buttons[] = DataTableHtml::duplicateAction([
                         'id' => $role->id,
                         'name' => $role->name,
@@ -119,13 +133,13 @@ class RoleController extends AccessController
             ->orderColumn('status', 'is_active $1')
             ->rawColumns(['name', 'status', 'actions']) // only these are HTML; everything else is escaped by Yajra
             // Explicit allow-list of fields: never the whole model.
-            ->only(['name', 'data_scope_label', 'permissions_count', 'users_count', 'status', 'actions'])
+            ->only(['name', 'owner_unit_label', 'data_scope_label', 'permissions_count', 'users_count', 'status', 'actions'])
             ->toJson();
     }
 
-    public function create(): Response
+    public function create(Request $request): Response
     {
-        return $this->form(null);
+        return $this->form(null, $request->integer('unit_id') ?: null);
     }
 
     public function edit(Role $role): Response
@@ -181,6 +195,8 @@ class RoleController extends AccessController
 
     public function duplicate(Request $request, Role $role): RedirectResponse
     {
+        abort_unless($request->user()->can('view', $role), 403);
+
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255', Rule::unique('roles', 'name')->where('guard_name', config('auth.defaults.guard', 'web'))],
         ]);
@@ -212,9 +228,44 @@ class RoleController extends AccessController
         return back()->with('status', "Role \"{$role->name}\" was deactivated. Its permissions no longer apply to anyone.");
     }
 
-    private function form(?Role $role): Response
+    private function form(?Role $role, ?int $unitId = null): Response
     {
         $actor = request()->user();
+        $modules = $role === null ? [] : $this->modules($actor);
+        $availablePermissionNames = collect($modules)
+            ->flatMap(fn (array $module) => collect($module['permissions'])->pluck('name'))
+            ->all();
+        $allGranted = $role === null ? [] : array_values(array_intersect(
+            $role->permissions()->pluck('name')->all(),
+            $this->registry->names(),
+        ));
+        $granted = $actor !== null
+            && $this->leadScope->hasLeadScope($actor)
+            && ! $actor->can('roles.manage_permissions')
+            && ! $actor->can('roles.create')
+            ? array_values(array_intersect($allGranted, $availablePermissionNames))
+            : $allGranted;
+        $visibleUnitIds = $actor?->can('roles.create')
+            ? null
+            : $this->leadScope->visibleUnitIds($actor);
+        $ownerUnits = $visibleUnitIds === null
+            ? []
+            : OrganizationalUnit::query()
+                ->whereIn('id', $visibleUnitIds)
+                ->operating()
+                ->orderBy('name')
+                ->get(['id', 'name'])
+                ->map(fn (OrganizationalUnit $unit) => ['id' => $unit->id, 'name' => $unit->name])
+                ->all();
+        $selectedUnitId = $role?->organizational_unit_id ?? $unitId;
+
+        if (
+            $selectedUnitId !== null
+            && $visibleUnitIds !== null
+            && ! in_array((int) $selectedUnitId, $visibleUnitIds, true)
+        ) {
+            $selectedUnitId = null;
+        }
 
         return Inertia::render('access/roles/form', [
             'role' => $role === null ? null : [
@@ -223,7 +274,11 @@ class RoleController extends AccessController
                 'description' => $role->description,
                 'data_scope' => $role->data_scope->value,
                 'is_active' => $role->is_active,
+                'organizational_unit_id' => $role->organizational_unit_id,
             ],
+            'owner_units' => $ownerUnits,
+            'role_scope_required' => $actor !== null && $this->leadScope->hasLeadScope($actor),
+            'selected_unit_id' => $selectedUnitId,
             'scopes' => array_map(
                 fn (DataScope $scope) => [
                     'value' => $scope->value,
@@ -233,13 +288,9 @@ class RoleController extends AccessController
                 ],
                 DataScope::cases(),
             ),
-            'modules' => $role === null ? [] : $this->modules(),
-            // Only catalogue names — an orphan left on the role (e.g. after a module rename)
-            // would be resubmitted on save and fail validation, blocking every permission change.
-            'granted' => $role === null ? [] : array_values(array_intersect(
-                $role->permissions()->pluck('name')->all(),
-                $this->registry->names(),
-            )),
+            'modules' => $modules,
+            'granted' => $granted,
+            'restricted_permissions' => array_values(array_diff($allGranted, $granted)),
             'permission_scopes' => $role === null ? (object) [] : (object) array_map(
                 fn (DataScope $scope) => $scope->value,
                 $this->roles->currentScopes($role),
@@ -256,30 +307,55 @@ class RoleController extends AccessController
      *
      * @return list<array<string, mixed>>
      */
-    private function modules(): array
+    private function modules(User $actor): array
     {
         return collect($this->registry->all())
             ->groupBy('module')
-            ->map(function ($definitions, string $module): array {
+            ->map(function ($definitions, string $module) use ($actor): array {
                 $ceiling = ScopeCeiling::forModule($module);
                 $scoped = in_array($module, ScopeCeiling::scopedModules(), true);
+                $hasLeadScope = $this->leadScope->hasLeadScope($actor)
+                    && ! $actor->can('roles.create')
+                    && ! $actor->can('roles.manage_permissions');
 
                 return [
                     'module' => $module,
                     'label' => Str::headline($module),
                     'scoped' => $scoped,
                     'view_permission' => $ceiling['view'] ?? null,
-                    'permissions' => $definitions->map(fn (PermissionDefinition $d) => [
-                        'name' => $d->name,
-                        // "Create projects": the screen appends the chosen scope, "— all organizations".
-                        'label' => $d->label !== '' ? $d->label : Str::headline($d->action).' '.Str::lower(Str::headline($module)),
-                        'description' => $d->description,
-                        'critical' => $d->critical,
-                        'sensitive' => $d->sensitive,
-                        'strict' => $ceiling !== null && in_array($d->name, $ceiling['strict'], true),
-                    ])->values()->all(),
+                    'permissions' => $definitions
+                        ->map(function (PermissionDefinition $definition) use ($actor, $hasLeadScope, $module, $ceiling): ?array {
+                            $maxScope = $hasLeadScope
+                                ? (
+                                    ScopeCeiling::isScoped($definition->name)
+                                        ? $this->access->effectiveScope($actor, $definition->name)
+                                        : null
+                                )
+                                : DataScope::All;
+
+                            if ($maxScope === null) {
+                                return null;
+                            }
+
+                            return [
+                                'name' => $definition->name,
+                                'label' => $definition->label !== ''
+                                    ? $definition->label
+                                    : Str::headline($definition->action).' '.Str::lower(Str::headline($module)),
+                                'description' => $definition->description,
+                                'critical' => $definition->critical,
+                                'sensitive' => $definition->sensitive,
+                                'strict' => $ceiling !== null && in_array($definition->name, $ceiling['strict'], true),
+                                'max_scope' => $maxScope->value,
+                                'max_scope_rank' => ScopeCeiling::rank($maxScope),
+                            ];
+                        })
+                        ->filter()
+                        ->values()
+                        ->all(),
                 ];
             })
+            ->filter(fn (array $module) => $module['permissions'] !== [])
             ->values()
             ->all();
     }

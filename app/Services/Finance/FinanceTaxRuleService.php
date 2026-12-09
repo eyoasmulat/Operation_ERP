@@ -12,6 +12,10 @@ use Illuminate\Support\Facades\DB;
 
 final class FinanceTaxRuleService
 {
+    public function __construct(
+        private readonly FinanceSystemAccounts $accounts,
+    ) {}
+
     /**
      * Resolve the active effective-dated tax rule for a category on a given date.
      */
@@ -131,34 +135,38 @@ final class FinanceTaxRuleService
         $totalExpenses = round((float) ($expRow->total_debit ?? 0) - (float) ($expRow->total_credit ?? 0), 2);
         $netProfit = round($grossTurnover - $totalExpenses, 2);
 
-        // Exact GL Tax Accounts (VAT, WHT, & Advance CIT Prepaid 1170)
-        $taxAgg = (clone $baseQuery)
+        // Exact GL Tax Accounts (VAT, WHT, & Advance CIT) from configured
+        // codes plus any user account tagged with a tax system_role
+        $taxAgg = $this->accounts->foldTaxAggregates((clone $baseQuery)
             ->select([
                 'finance_accounts.code',
+                'finance_accounts.system_role',
                 DB::raw('SUM(finance_journal_lines.debit) as total_debit'),
                 DB::raw('SUM(finance_journal_lines.credit) as total_credit'),
             ])
-            ->whereIn('finance_accounts.code', ['2100', '1160', '2150', '1150', '1170'])
-            ->groupBy('finance_accounts.code')
-            ->get()
-            ->keyBy('code');
+            ->where(function ($query): void {
+                $query->whereIn('finance_accounts.code', $this->accounts->taxSummaryCodes())
+                    ->orWhereIn('finance_accounts.system_role', $this->accounts->taxSummaryRoles());
+            })
+            ->groupBy('finance_accounts.code', 'finance_accounts.system_role')
+            ->get());
 
-        $vat2100 = $taxAgg->get('2100');
-        $vat1160 = $taxAgg->get('1160');
-        $wht2150 = $taxAgg->get('2150');
-        $wht1150 = $taxAgg->get('1150');
-        $adv1170 = $taxAgg->get('1170');
+        $vatOutput = $taxAgg['vat_payable'] ?? null;
+        $vatInput = $taxAgg['input_vat'] ?? null;
+        $whtPayableRow = $taxAgg['wht_payable'] ?? null;
+        $whtReceivableRow = $taxAgg['wht_receivable'] ?? null;
+        $advanceCitRow = $taxAgg['advance_income_tax'] ?? null;
 
-        $netOutputVat = round((float) ($vat2100->total_credit ?? 0) - (float) ($vat2100->total_debit ?? 0), 2);
-        $netInputVat = round((float) ($vat1160->total_debit ?? 0) - (float) ($vat1160->total_credit ?? 0), 2);
+        $netOutputVat = round((float) ($vatOutput['total_credit'] ?? 0) - (float) ($vatOutput['total_debit'] ?? 0), 2);
+        $netInputVat = round((float) ($vatInput['total_debit'] ?? 0) - (float) ($vatInput['total_credit'] ?? 0), 2);
         $netVatPayable = round($netOutputVat - $netInputVat, 2);
         $vatCashToRemit = max(0.0, $netVatPayable);
 
-        $whtPayable = round((float) ($wht2150->total_credit ?? 0) - (float) ($wht2150->total_debit ?? 0), 2);
+        $whtPayable = round((float) ($whtPayableRow['total_credit'] ?? 0) - (float) ($whtPayableRow['total_debit'] ?? 0), 2);
         $whtCashToRemit = max(0.0, $whtPayable);
 
-        $whtReceivable = max(0.0, round((float) ($wht1150->total_debit ?? 0) - (float) ($wht1150->total_credit ?? 0), 2));
-        $advanceCitPaid = max(0.0, round((float) ($adv1170->total_debit ?? 0) - (float) ($adv1170->total_credit ?? 0), 2));
+        $whtReceivable = max(0.0, round((float) ($whtReceivableRow['total_debit'] ?? 0) - (float) ($whtReceivableRow['total_credit'] ?? 0), 2));
+        $advanceCitPaid = max(0.0, round((float) ($advanceCitRow['total_debit'] ?? 0) - (float) ($advanceCitRow['total_credit'] ?? 0), 2));
 
         // Exact Rule-Based CIT vs MAT calculation
         $citRate = $citRule ? round((float) $citRule->rate, 4) : 0.0;

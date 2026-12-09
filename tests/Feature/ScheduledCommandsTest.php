@@ -44,11 +44,15 @@ class ScheduledCommandsTest extends TestCase
     }
 
     /**
-     * The eight scheduled tasks and their frequencies:
+     * The scheduled tasks and their frequencies:
      * - crm:dispatch-follow-ups runs hourly (0 * * * *)
+     * - crm:check-lead-sla runs every 15 minutes (every 15 minutes)
      * - crm:dispatch-checklist-reminders runs daily at 07:00 (0 7 * * *)
+     * - executive-digest:dispatch checks the configured local send time each minute (* * * * *)
      * - tasks:generate-recurring runs daily at 01:00 (0 1 * * *)
      * - tickets:check-sla runs every 15 minutes (* / 15 * * * *)
+     * - operations:check-monitoring-slas runs daily at 08:00 (0 8 * * *)
+     * - finance:dispatch-due-reminders runs daily at 07:30 (30 7 * * *)
      * - workflow:process-escalations runs hourly (0 * * * *)
      * - notifications:dispatch-reminders runs every 15 minutes (* / 15 * * * *)
      * - audit:evaluate-alerts runs every 5 minutes (* / 5 * * * *)
@@ -62,22 +66,33 @@ class ScheduledCommandsTest extends TestCase
         sort($registered);
 
         $this->assertSame([
+            'attendance:mark-absent',
             'audit:evaluate-alerts',
+            'crm:check-lead-sla',
             'crm:dispatch-checklist-reminders',
             'crm:dispatch-follow-ups',
+            'executive-digest:dispatch',
             'exports:prune --hours=24',
+            'finance:dispatch-due-reminders',
+            'messaging:dispatch-morning-briefings',
             'notifications:dispatch-reminders',
+            'operations:check-monitoring-slas',
             'tasks:generate-recurring',
             'tickets:auto-close-resolved',
             'tickets:check-sla',
             'workflow:process-escalations',
         ], $registered);
 
+        $this->assertSame('* * * * *', $events['attendance:mark-absent']->expression);
         $this->assertSame('*/5 * * * *', $events['audit:evaluate-alerts']->expression);
+        $this->assertSame('*/15 * * * *', $events['crm:check-lead-sla']->expression);
         $this->assertSame('0 7 * * *', $events['crm:dispatch-checklist-reminders']->expression);
         $this->assertSame('0 * * * *', $events['crm:dispatch-follow-ups']->expression);
+        $this->assertSame('* * * * *', $events['executive-digest:dispatch']->expression);
         $this->assertSame('0 0 * * *', $events['exports:prune --hours=24']->expression);
+        $this->assertSame('30 7 * * *', $events['finance:dispatch-due-reminders']->expression);
         $this->assertSame('*/15 * * * *', $events['notifications:dispatch-reminders']->expression);
+        $this->assertSame('0 8 * * *', $events['operations:check-monitoring-slas']->expression);
         $this->assertSame('0 1 * * *', $events['tasks:generate-recurring']->expression);
         $this->assertSame('30 1 * * *', $events['tickets:auto-close-resolved']->expression);
         $this->assertSame('*/5 * * * *', $events['tickets:check-sla']->expression);

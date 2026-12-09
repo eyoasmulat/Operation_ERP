@@ -3,6 +3,7 @@
 namespace App\Services\Notifications;
 
 use App\Models\EmployeeProfile;
+use App\Models\MonthlyPlan;
 use App\Models\Project;
 use App\Models\User;
 use App\Models\WeeklyPlan;
@@ -50,6 +51,12 @@ final class NotificationRecipients
 
     /** @return list<User> */
     public function weeklyPlanReviewers(WeeklyPlan $plan): array
+    {
+        return $this->usersByIds($plan->reviewer_user_id ?: $plan->owner_user_id);
+    }
+
+    /** @return list<User> */
+    public function monthlyPlanReviewers(MonthlyPlan $plan): array
     {
         return $this->usersByIds($plan->reviewer_user_id ?: $plan->owner_user_id);
     }

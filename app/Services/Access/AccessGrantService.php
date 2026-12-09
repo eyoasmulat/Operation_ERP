@@ -5,6 +5,7 @@ namespace App\Services\Access;
 use App\Authorization\LastAdministratorGuard;
 use App\Authorization\PermissionRegistry;
 use App\Authorization\ScopeRegistry;
+use App\Authorization\UnitLeadScope;
 use App\Models\OrganizationalUnit;
 use App\Models\OrganizationalUnitAccessGrant;
 use App\Models\Permission;
@@ -33,6 +34,7 @@ final class AccessGrantService
         private readonly PermissionRegistry $registry,
         private readonly ScopeRegistry $scopes,
         private readonly OperationalNotifier $notifier,
+        private readonly UnitLeadScope $leadScope,
     ) {}
 
     /**
@@ -69,6 +71,8 @@ final class AccessGrantService
 
     public function revoke(UserPermissionGrant $grant, ?User $actor = null): UserPermissionGrant
     {
+        $this->assertNotUnitLead($actor);
+
         return $this->guard->protect(function () use ($grant, $actor): UserPermissionGrant {
             $grant->loadMissing(['user', 'permission']);
             $grant->forceFill(['revoked_at' => now(), 'revoked_by' => $actor?->getKey()])->save();
@@ -101,6 +105,7 @@ final class AccessGrantService
         ?CarbonInterface $expiresAt = null,
         ?User $actor = null,
     ): OrganizationalUnitAccessGrant {
+        $this->assertNotUnitLead($actor);
         $permissionModel = $this->shareablePermission($permission);
         $this->assertFuture($expiresAt);
 
@@ -121,6 +126,8 @@ final class AccessGrantService
 
     public function revokeCrossUnitAccess(OrganizationalUnitAccessGrant $grant, ?User $actor = null): void
     {
+        $this->assertNotUnitLead($actor);
+
         $grant->forceFill(['revoked_at' => now()])->save();
 
         $this->record('cross_unit_access.revoked', $actor, $grant);
@@ -195,6 +202,7 @@ final class AccessGrantService
         ?CarbonInterface $startsAt,
         ?User $actor,
     ): UserPermissionGrant {
+        $this->assertNotUnitLead($actor);
         $permissionModel = $this->knownPermission($permission);
         $this->assertFuture($expiresAt);
 
@@ -278,6 +286,13 @@ final class AccessGrantService
     {
         if ($expiresAt !== null && $expiresAt <= now()) {
             throw new InvalidArgumentException('The expiry must be in the future.');
+        }
+    }
+
+    private function assertNotUnitLead(?User $actor): void
+    {
+        if ($actor !== null && $this->leadScope->hasLeadScope($actor)) {
+            throw new InvalidArgumentException('Unit leads must delegate scoped access through unit-owned roles.');
         }
     }
 }

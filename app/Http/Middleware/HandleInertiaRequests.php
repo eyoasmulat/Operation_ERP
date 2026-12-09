@@ -5,6 +5,8 @@ namespace App\Http\Middleware;
 use App\Authorization\AccessResolver;
 use App\Enums\Finance\FiscalPeriodStatus;
 use App\Models\FinanceFiscalPeriod;
+use App\Services\Finance\FinanceSetupService;
+use App\Authorization\UnitLeadScope;
 use App\Support\CrmOptions;
 use App\Support\StatusTones;
 use Illuminate\Http\Request;
@@ -29,6 +31,7 @@ class HandleInertiaRequests extends Middleware
                 ] : null,
                 'employee_id' => fn () => $user?->employeeProfile()->value('id'),
                 'permissions' => fn () => $user ? app(AccessResolver::class)->grantedPermissionNames($user) : [],
+                'is_unit_lead' => fn () => $user ? app(UnitLeadScope::class)->hasLeadScope($user) : false,
             ],
             'flash' => [
                 'status' => fn () => $request->session()->get('status'),
@@ -53,6 +56,10 @@ class HandleInertiaRequests extends Middleware
                     ])
                     ->all()
                 : [],
+            // Setup checklist state for finance pages (banner + guard UX).
+            'financeSetup' => fn () => ($user && $request->is('finance*'))
+                ? app(FinanceSetupService::class)->status()
+                : null,
         ];
     }
 }

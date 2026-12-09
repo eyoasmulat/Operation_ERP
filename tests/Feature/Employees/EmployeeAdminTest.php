@@ -8,9 +8,11 @@ use App\Models\OrganizationalMembership;
 use App\Models\OrganizationalUnit;
 use App\Models\ResourceShare;
 use App\Models\User;
+use App\Notifications\AccountInvitation;
 use App\Services\Organization\OrganizationalUnitService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Concerns\InteractsWithAccessControl;
 use Tests\TestCase;
@@ -70,6 +72,7 @@ class EmployeeAdminTest extends TestCase
         return [
             'employee_number' => $p->employee_number,
             'full_name' => $p->full_name,
+            'work_email' => $p->work_email ?? fake()->unique()->safeEmail(),
             'job_title' => $p->job_title ?? 'Staff',
             'employment_status' => $p->employment_status,
             'organizational_unit_id' => $p->organizational_unit_id,
@@ -153,6 +156,28 @@ class EmployeeAdminTest extends TestCase
         $this->assertDatabaseHas('employee_profiles', ['id' => $this->inSales->id, 'full_name' => 'Samuel Sales', 'job_title' => 'Lead', 'phone' => '555-0100']);
     }
 
+    public function test_saving_an_existing_primary_unit_repairs_its_missing_membership(): void
+    {
+        $manager = $this->staff(['employees.view', 'employees.update'], DataScope::All);
+
+        $this->assertDatabaseMissing('organizational_memberships', [
+            'employee_profile_id' => $this->inSales->id,
+            'organizational_unit_id' => $this->sales->id,
+            'ended_at' => null,
+        ]);
+
+        $this->actingAs($manager)
+            ->put("/employees/{$this->inSales->id}", $this->payload($this->inSales))
+            ->assertSessionHas('status');
+
+        $this->assertDatabaseHas('organizational_memberships', [
+            'employee_profile_id' => $this->inSales->id,
+            'organizational_unit_id' => $this->sales->id,
+            'is_primary' => true,
+            'ended_at' => null,
+        ]);
+    }
+
     public function test_moving_someone_needs_rights_over_the_destination_unit_too(): void
     {
         app(OrganizationalUnitService::class)->assignPrimaryUnit($this->inSales, $this->sales);
@@ -179,7 +204,7 @@ class EmployeeAdminTest extends TestCase
     public function test_new_records_must_land_inside_the_creators_reach(): void
     {
         $manager = $this->staff(['employees.view', 'employees.create'], DataScope::Unit, $this->sales);
-        $new = fn (array $extra = []) => ['employee_number' => 'EMP-NEW', 'full_name' => 'New Hire', 'job_title' => 'Analyst', 'employment_path' => 'active', ...$extra];
+        $new = fn (array $extra = []) => ['employee_number' => 'EMP-NEW', 'full_name' => 'New Hire', 'work_email' => 'newhire@example.com', 'job_title' => 'Analyst', 'employment_path' => 'active', ...$extra];
 
         $this->actingAs($manager)->post('/employees', $new(['organizational_unit_id' => $this->finance->id]))->assertForbidden();
         $this->actingAs($manager)->post('/employees', $new())->assertSessionHasErrors('organizational_unit_id');
@@ -198,10 +223,11 @@ class EmployeeAdminTest extends TestCase
     {
         $creator = $this->staff(['employees.view', 'employees.create'], DataScope::All);
 
-        $this->actingAs($creator)->post('/employees', [])->assertSessionHasErrors(['full_name', 'employment_path', 'job_title', 'organizational_unit_id']);
+        $this->actingAs($creator)->post('/employees', [])->assertSessionHasErrors(['full_name', 'work_email', 'employment_path', 'job_title', 'organizational_unit_id']);
         $this->actingAs($creator)->post('/employees', [
             'employee_number' => $this->inSales->employee_number,
             'full_name' => 'Dup',
+            'work_email' => 'dup@example.com',
             'job_title' => 'Analyst',
             'employment_path' => 'active',
             'organizational_unit_id' => $this->sales->id,
@@ -209,6 +235,7 @@ class EmployeeAdminTest extends TestCase
         $this->actingAs($creator)->post('/employees', [
             'employee_number' => 'E1',
             'full_name' => 'X',
+            'work_email' => 'x1@example.com',
             'job_title' => 'Analyst',
             'employment_path' => 'active',
             'organizational_unit_id' => $this->sales->id,
@@ -218,6 +245,7 @@ class EmployeeAdminTest extends TestCase
         $this->actingAs($creator)->post('/employees', [
             'employee_number' => 'E2',
             'full_name' => 'X',
+            'work_email' => 'x2@example.com',
             'job_title' => 'Analyst',
             'employment_path' => 'active',
             'organizational_unit_id' => 99999,
@@ -283,6 +311,7 @@ class EmployeeAdminTest extends TestCase
         $this->actingAs($plain)->post('/employees', [
             'employee_number' => 'S-1',
             'full_name' => 'Sneak',
+            'work_email' => 'sneak@example.com',
             'job_title' => 'Analyst',
             'employment_path' => 'active',
             'organizational_unit_id' => $this->sales->id,
@@ -414,5 +443,30 @@ class EmployeeAdminTest extends TestCase
         $this->actingAs($admin)->get("/employees/{$this->inSales->id}")->assertInertia(fn (Assert $page) => $page->where('can.inviteLogin', true));
         $this->actingAs($admin)->get("/employees/{$withLogin->id}")->assertInertia(fn (Assert $page) => $page->where('can.inviteLogin', false)->where('login.exists', true));
         $this->actingAs($noAccountsPermission)->get("/employees/{$this->inSales->id}")->assertInertia(fn (Assert $page) => $page->where('can.inviteLogin', false));
+    }
+
+    public function test_creating_an_employee_invites_their_login_when_actor_can_create_accounts(): void
+    {
+        Notification::fake();
+        $admin = $this->staff(['employees.view', 'employees.create', 'accounts.create'], DataScope::All);
+
+        $response = $this->actingAs($admin)->post('/employees', [
+            'employee_number' => 'EMP-INV-1',
+            'full_name' => 'Invited Hire',
+            'work_email' => 'invited.hire@example.com',
+            'job_title' => 'Analyst',
+            'employment_path' => 'active',
+            'organizational_unit_id' => $this->sales->id,
+        ]);
+
+        $created = EmployeeProfile::query()->where('employee_number', 'EMP-INV-1')->firstOrFail();
+        $response->assertRedirect(route('employees.show', $created));
+        $response->assertSessionHas('status', 'Employee record created. Invitation sent to invited.hire@example.com.');
+
+        $invitedUser = User::query()->where('email', 'invited.hire@example.com')->firstOrFail();
+        $this->assertSame($invitedUser->id, $created->user_id);
+        $this->assertNotNull($invitedUser->invited_at);
+
+        Notification::assertSentTo($invitedUser, AccountInvitation::class);
     }
 }

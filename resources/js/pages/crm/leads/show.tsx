@@ -41,6 +41,7 @@ type Props = {
     activities?: ActivityRow[];
     organizations?: OrganizationRow[];
     customFields?: Record<string, string | number | boolean | null>;
+    suggested_amount?: number;
     can?: { update?: boolean; convert?: boolean; merge?: boolean };
 };
 
@@ -107,6 +108,7 @@ export default function LeadsShow({
     activities = [],
     organizations = [],
     customFields = {},
+    suggested_amount = 0,
     can = {},
 }: Props) {
     const status = statusValue(lead.status);
@@ -690,6 +692,69 @@ export default function LeadsShow({
                             </SectionCard>
                         )}
 
+                        {(lead.products?.length ?? 0) > 0 && (
+                            <SectionCard title="Products of interest">
+                                <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xs">
+                                    <table className="w-full text-left text-xs">
+                                        <thead className="bg-slate-50/90 text-[11px] font-bold uppercase tracking-wider text-slate-600 border-b border-slate-200">
+                                            <tr>
+                                                <th className="py-2.5 px-3 text-center w-8">#</th>
+                                                <th className="py-2.5 px-3">Product</th>
+                                                <th className="py-2.5 px-3 w-20 text-right">Qty</th>
+                                                <th className="py-2.5 px-3 w-24 text-right">Price</th>
+                                                <th className="py-2.5 px-3 w-24 text-right">Discount</th>
+                                                <th className="py-2.5 px-3 w-28 text-right">Total</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-slate-100">
+                                            {lead.products!.map((product, index) => {
+                                                const quantity = Number(product.pivot?.quantity ?? 1);
+                                                const unitPrice = Number(product.pivot?.unit_price ?? product.unit_price ?? 0);
+                                                const discount = Number(product.pivot?.discount_amount ?? 0);
+                                                const lineTotal = Math.max(0, quantity * unitPrice - discount);
+
+                                                return (
+                                                    <tr key={product.id}>
+                                                        <td className="py-2.5 px-3 text-center">
+                                                            <span className="inline-flex size-5 items-center justify-center rounded-full bg-slate-100 text-[10px] font-bold text-slate-600">
+                                                                {index + 1}
+                                                            </span>
+                                                        </td>
+                                                        <td className="py-2.5 px-3">
+                                                            <div className="font-medium text-slate-800">
+                                                                {product.name} {product.sku ? `(${product.sku})` : ''}
+                                                            </div>
+                                                            {product.pivot?.plan_name && (
+                                                                <div className="text-[11px] text-slate-500">Tier: {product.pivot.plan_name}</div>
+                                                            )}
+                                                            {product.pivot?.description && (
+                                                                <div className="text-[11px] text-slate-500">{product.pivot.description}</div>
+                                                            )}
+                                                        </td>
+                                                        <td className="py-2.5 px-3 text-right font-mono text-slate-700">{quantity}</td>
+                                                        <td className="py-2.5 px-3 text-right font-mono text-slate-700">
+                                                            {unitPrice.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                                        </td>
+                                                        <td className="py-2.5 px-3 text-right font-mono text-emerald-600">
+                                                            {discount > 0
+                                                                ? `-${discount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+                                                                : '—'}
+                                                        </td>
+                                                        <td className="py-2.5 px-3 text-right font-mono font-semibold text-slate-900">
+                                                            {lineTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                                        </td>
+                                                    </tr>
+                                                );
+                                            })}
+                                        </tbody>
+                                    </table>
+                                </div>
+                                <p className="mt-2 text-xs text-slate-500">
+                                    These lines seed the opportunity&apos;s quotation when this lead is converted.
+                                </p>
+                            </SectionCard>
+                        )}
+
                         {can.update && !isConverted && (
                             <SectionCard title="Status">
                                 <StatusChanger url={`/crm/leads/${lead.id}/status`} options={next_statuses} />
@@ -923,11 +988,24 @@ export default function LeadsShow({
                                         <input
                                             type="checkbox"
                                             checked={convertForm.data.create_opportunity}
-                                            onChange={(e) => convertForm.setData('create_opportunity', e.target.checked)}
+                                            onChange={(e) => {
+                                                const checked = e.target.checked;
+                                                convertForm.setData('create_opportunity', checked);
+                                                if (checked && convertForm.data.estimated_amount === '' && suggested_amount > 0) {
+                                                    convertForm.setData('estimated_amount', String(suggested_amount));
+                                                }
+                                            }}
                                             className="rounded border-border"
                                         />
                                         Create an opportunity
                                     </label>
+
+                                    {convertForm.data.create_opportunity && (lead.products?.length ?? 0) > 0 && (
+                                        <p className="text-xs text-muted-foreground">
+                                            {lead.products!.length} linked product{lead.products!.length === 1 ? '' : 's'} will seed the opportunity&apos;s line items
+                                            (estimated amount prefilled, editable).
+                                        </p>
+                                    )}
 
                                     {convertForm.data.create_opportunity && (
                                         <div className="mt-3 space-y-3">

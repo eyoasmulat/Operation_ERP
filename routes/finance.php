@@ -14,12 +14,14 @@ use App\Http\Controllers\Finance\FinanceJournalController;
 use App\Http\Controllers\Finance\FinanceLegacyImportController;
 use App\Http\Controllers\Finance\FinanceRecurringBillingController;
 use App\Http\Controllers\Finance\FinanceRevenueTargetController;
+use App\Http\Controllers\Finance\FinanceSetupController;
 use App\Http\Controllers\Finance\FinanceTaxRateController;
 use App\Http\Controllers\Finance\FinanceTaxRuleController;
 use App\Http\Controllers\Finance\FinanceTaxTypeController;
 use App\Http\Controllers\Finance\FinanceTenderController;
 use App\Http\Controllers\Finance\FinanceTimeBillingController;
 use App\Http\Controllers\Finance\FinanceVendorController;
+use App\Http\Middleware\EnsureFinanceSetupComplete;
 use App\Models\FinanceAccount;
 use App\Models\FinanceBankAccount;
 use App\Models\FinanceBill;
@@ -34,7 +36,19 @@ use App\Models\FinanceTaxType;
 use App\Models\FinanceVendor;
 use Illuminate\Support\Facades\Route;
 
-Route::middleware(['auth', 'verified'])->prefix('finance')->name('finance.')->group(function (): void {
+Route::middleware(['auth', 'verified', EnsureFinanceSetupComplete::class])->prefix('finance')->name('finance.')->group(function (): void {
+    // Finance setup checklist & one-click provisioning (always reachable:
+    // this is where an unprovisioned install is sent by the guard). Viewing
+    // the checklist is auth-only so every finance user can see what blocks
+    // them; provisioning requires finance_settings.manage.
+    Route::prefix('setup')->name('setup.')->group(function (): void {
+        Route::get('/', [FinanceSetupController::class, 'index'])
+            ->name('index');
+        Route::post('/initialize', [FinanceSetupController::class, 'initialize'])
+            ->middleware('can:finance_settings.manage')
+            ->name('initialize');
+    });
+
     // Customer Invoices (AR)
     Route::prefix('invoices')->name('invoices.')->group(function (): void {
         Route::get('/', [FinanceInvoiceController::class, 'index'])

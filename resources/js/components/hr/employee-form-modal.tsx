@@ -1,7 +1,7 @@
 
-import { FormEvent, useEffect, useState } from 'react';
+import { FormEvent, useEffect, useRef, useState } from 'react';
 import { Link, useForm, usePage } from '@inertiajs/react';
-import { Loader2 } from 'lucide-react';
+import { CheckCircle2, Loader2 } from 'lucide-react';
 
 import { Button } from '@/components/shadcn/button';
 import {
@@ -22,6 +22,7 @@ import {
 } from '@/components/shadcn/select';
 import { Textarea } from '@/components/shadcn/textarea';
 import FormField from '@/components/ui/form-field';
+import ValidationSummary from '@/components/ui/validation-summary';
 
 type EmployeeData = {
     id: number;
@@ -76,6 +77,22 @@ type EmployeeFormData = {
 };
 
 const NONE = '__none__';
+
+/** Keys whose messages render inline under their own input in this dialog. */
+const INLINE_ERROR_KEYS = new Set([
+    'full_name',
+    'employee_number',
+    'work_email',
+    'phone',
+    'job_title',
+    'employment_path',
+    'employment_status',
+    'organizational_unit_id',
+    'reporting_manager_id',
+    'start_date',
+    'end_date',
+    'skills',
+]);
 
 type Props = {
     open: boolean;
@@ -186,8 +203,8 @@ export default function EmployeeFormModal({
                         {mode === 'create'
                             ? 'Create the record first; you can start onboarding from the profile.'
                             : props?.employee
-                              ? `Update details for ${props.employee.full_name}.`
-                              : 'Update this employee record.'}
+                                ? `Update details for ${props.employee.full_name}.`
+                                : 'Update this employee record.'}
                     </DialogDescription>
                 </DialogHeader>
 
@@ -291,16 +308,17 @@ function EmployeeFormBody({
 
         form.transform((data) => {
             const {
-                employment_status: _status,
                 reporting_manager_id: managerId,
-                ...payload
+                employment_status: status,
+                ...rest
             } = data;
 
             return {
-                ...payload,
-                ...(isAutomatic
-                    ? {}
-                    : { reporting_manager_id: managerId }),
+                ...rest,
+                // On create the server derives the status from employment_path;
+                // on edit employment_status is required, so it must be sent.
+                ...(isCreate ? {} : { employment_status: status }),
+                ...(isAutomatic ? {} : { reporting_manager_id: managerId }),
             };
         });
 
@@ -310,6 +328,28 @@ function EmployeeFormBody({
             form.put(`/employees/${employee.id}`);
         }
     }
+
+    // Confirmation: after a successful save show a short success panel, then close.
+    const [saved, setSaved] = useState(false);
+    const wasProcessing = useRef(false);
+
+    useEffect(() => {
+        if (wasProcessing.current && !form.processing && form.wasSuccessful) {
+            wasProcessing.current = false;
+            setSaved(true);
+
+            const timer = window.setTimeout(() => {
+                setSaved(false);
+                onCancel();
+            }, 900);
+
+            return () => window.clearTimeout(timer);
+        }
+
+        wasProcessing.current = form.processing;
+        // onCancel intentionally omitted: it is recreated on every parent render,
+        // and re-running this effect would cancel the close timer.
+    }, [form.processing, form.wasSuccessful]);
 
     const text = (
         key: keyof EmployeeFormData,
@@ -348,6 +388,31 @@ function EmployeeFormBody({
         </FormField>
     );
 
+    // Errors that are not attached to a field rendered in this dialog (server-side
+    // domain errors, fields only present on the full page). Field errors already show
+    // inline under their input, so they are excluded to avoid repeating them.
+    const generalErrors = Object.fromEntries(
+        Object.entries(form.errors).filter(
+            ([key, message]) =>
+                Boolean(message) && !INLINE_ERROR_KEYS.has(key),
+        ),
+    );
+
+    if (saved) {
+        return (
+            <div
+                className="flex flex-col items-center justify-center gap-3 px-7 py-16 text-center"
+                role="status"
+            >
+                <CheckCircle2 className="size-10 text-emerald-600" aria-hidden="true" />
+                <p className="text-base font-semibold text-foreground">
+                    {isCreate ? 'Employee created.' : 'Changes saved.'}
+                </p>
+                <p className="text-sm text-muted-foreground">Closing…</p>
+            </div>
+        );
+    }
+
     return (
         <form
             id="employee-form"
@@ -356,6 +421,14 @@ function EmployeeFormBody({
             className="flex min-h-0 flex-1 flex-col"
         >
             <div className="grid flex-1 gap-5 overflow-y-auto px-7 py-6 sm:grid-cols-2">
+                {/* Errors that are not attached to a visible field (e.g. a server-side
+                    domain error) would otherwise never be shown inside the dialog. */}
+                {Object.keys(generalErrors).length > 0 && (
+                    <div className="sm:col-span-2">
+                        <ValidationSummary errors={generalErrors} />
+                    </div>
+                )}
+
                 {text('full_name', 'Full name', {
                     required: true,
                 })}
@@ -364,6 +437,7 @@ function EmployeeFormBody({
 
                 {text('work_email', 'Work email', {
                     type: 'email',
+                    required: true
                 })}
 
                 {text('phone', 'Phone')}
@@ -450,28 +524,36 @@ function EmployeeFormBody({
                         htmlFor="emp_employment_status"
                         error={form.errors.employment_status}
                     >
-                        <>
-                            <Input
+                        <Select
+                            value={form.data.employment_status || NONE}
+                            onValueChange={(value) =>
+                                form.setData(
+                                    'employment_status',
+                                    value === NONE ? '' : value,
+                                )
+                            }
+                        >
+                            <SelectTrigger
                                 id="emp_employment_status"
-                                list="employee-statuses"
-                                value={form.data.employment_status}
-                                onChange={(event) =>
-                                    form.setData(
-                                        'employment_status',
-                                        event.target.value,
-                                    )
-                                }
                                 aria-invalid={Boolean(
                                     form.errors.employment_status,
                                 )}
-                            />
+                            >
+                                <SelectValue placeholder="Select a status" />
+                            </SelectTrigger>
 
-                            <datalist id="employee-statuses">
+                            <SelectContent>
+                                <SelectItem value={NONE}>
+                                    Select a status
+                                </SelectItem>
+
                                 {statuses.map((status) => (
-                                    <option key={status} value={status} />
+                                    <SelectItem key={status} value={status}>
+                                        {status}
+                                    </SelectItem>
                                 ))}
-                            </datalist>
-                        </>
+                            </SelectContent>
+                        </Select>
                     </FormField>
                 )}
 
@@ -650,8 +732,8 @@ function EmployeeFormBody({
                     {form.processing
                         ? 'Saving...'
                         : isCreate
-                          ? 'Create employee'
-                          : 'Save changes'}
+                            ? 'Create employee'
+                            : 'Save changes'}
                 </Button>
             </DialogFooter>
         </form>

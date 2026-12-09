@@ -48,6 +48,7 @@ export function getModuleSubnav(module: ModuleName, can: (permission: string) =>
             return [
                 { label: 'All Leads', href: '/crm/leads', exact: true },
                 { label: 'Nurture Queue', href: '/crm/leads/nurture' },
+                { label: 'Import', href: '/crm/leads/import', show: can('crm_leads.import') },
                 { label: 'Assignment & Capacity', href: '/crm/leads/assignment', show: can('crm_leads.manage') || can('crm_settings.manage') || can('crm_leads.edit') },
                 { label: 'Lead Sources', href: '/crm/leads/sources', show: can('crm_leads.manage_settings') },
                 // { label: 'Lead Statuses', href: '/crm/leads/statuses', show: can('crm_leads.manage_settings') },
@@ -133,6 +134,7 @@ export function getModuleSubnav(module: ModuleName, can: (permission: string) =>
             return [
                 { label: 'All Tasks', href: '/tasks', exact: true },
                 { label: 'Weekly Timesheets', href: '/timesheets' },
+                { label: 'Categories & Weights', href: '/tasks/categories', show: can('tasks.manage_settings') },
                 { label: 'Priorities', href: '/tasks/priorities', show: can('tasks.manage_settings') },
                 { label: 'Workflow Rules', href: '/workflow/task', show: can('workflow.view') },
             ];
